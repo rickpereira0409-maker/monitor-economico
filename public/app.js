@@ -56,15 +56,39 @@ const icon = (name) => s('svg', { class: 'ico', viewBox: '0 0 24 24', 'aria-hidd
 const GROUPS = [['Mercado', ['moedas', 'noticias']], ['Tributos e legislação', ['legislacao', 'agenda', 'simulador', 'tributos']], ['Sistema', ['alertas', 'favoritos', 'config']]];
 const loading = (text = 'Carregando…') => h('div', { class: 'state', role: 'status' }, h('span', { class: 'spin', 'aria-hidden': 'true' }), text);
 
+const MAIN3 = ['moedas', 'simulador', 'alertas'];
+const MORE = ['noticias', 'legislacao', 'agenda', 'tributos', 'favoritos', 'config'];
+const brandText = () => ['RP ', h('b', null, 'CÂMBIOS')];
+
+function setSheet(open) {
+  const sh = document.getElementById('sheet'), bg = document.getElementById('sheetbg');
+  if (!sh || !bg) return;
+  sh.hidden = !open; bg.hidden = !open;
+  document.getElementById('mais')?.setAttribute('aria-expanded', String(open));
+  if (open) sh.querySelector('a')?.focus();
+}
+
 function renderShell() {
   const label = Object.fromEntries(ROUTES);
-  app.replaceChildren(h('div', { class: 'layout' },
-    h('aside', { class: 'side' },
-      h('div', { class: 'brand' }, h('span', { class: 'logo', 'aria-hidden': 'true' }, s('svg', { viewBox: '0 0 32 32' }, s('path', { d: 'M6 21l6-7 5 4 9-11', fill: 'none', stroke: '#fff', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }))), h('span', null, 'Monitor Econômico e Tributário', h('small', null, 'Câmbio e tributos · Lucro Real'))),
-      h('nav', { class: 'tabs', 'aria-label': 'Seções' }, GROUPS.flatMap(([g, ids]) => [h('div', { class: 'grp' }, g), ...ids.map((id) => h('a', { href: `#/${id}`, id: `tab-${id}` }, icon(id), label[id], id === 'alertas' ? h('span', { class: 'count', id: 'unread', hidden: true }) : null))])),
-      h('div', { class: 'side-foot' }, h('span', { id: 'marketchip' }),
-        state.status?.authRequired ? h('button', { class: 'btn small', type: 'button', onclick: async () => { await api('/logout', { method: 'POST' }).catch(() => {}); location.reload(); } }, 'Sair') : null)),
-    h('div', { class: 'content' }, h('div', { class: 'shell' }, h('div', { id: 'notices' }), h('main', { id: 'main', tabindex: -1 })))));
+  const bottom = (id) => h('a', { href: `#/${id}`, id: `btab-${id}` }, icon(id), id === 'simulador' ? 'Simulador' : label[id], id === 'alertas' ? h('span', { class: 'count unread-c', hidden: true }) : null);
+  app.replaceChildren(
+    h('div', { class: 'layout' },
+      h('aside', { class: 'side' },
+        h('div', { class: 'brand' }, h('span', { class: 'wordmark', role: 'img', 'aria-label': 'RP CÂMBIOS' }, ...brandText()), h('small', null, 'Câmbio e tributos')),
+        h('nav', { class: 'tabs', 'aria-label': 'Seções' }, GROUPS.flatMap(([g, ids]) => [h('div', { class: 'grp' }, g), ...ids.map((id) => h('a', { href: `#/${id}`, id: `tab-${id}` }, icon(id), label[id], id === 'alertas' ? h('span', { class: 'count unread-c', hidden: true }) : null))])),
+        h('div', { class: 'side-foot' }, h('span', null, 'Lucro Real · dados públicos'),
+          state.status?.authRequired ? h('button', { class: 'btn small', type: 'button', onclick: async () => { await api('/logout', { method: 'POST' }).catch(() => {}); location.reload(); } }, 'Sair') : null)),
+      h('div', { class: 'content' },
+        h('header', { class: 'pagebar' },
+          h('span', { class: 'mbrand' }, ...brandText()),
+          h('div', { class: 'crumb' }, 'RP CÂMBIOS / ', h('b', { id: 'pagetitle' })),
+          h('div', { class: 'tools' }, h('span', { id: 'marketchip' }), h('span', { id: 'updated' }), h('button', { class: 'btn small', type: 'button', id: 'refresh', onclick: async () => { await refreshStatus(); await route(); } }, 'Atualizar'))),
+        h('div', { class: 'shell' }, h('div', { id: 'notices' }), h('main', { id: 'main', tabindex: -1 })))),
+    h('nav', { class: 'bottom', 'aria-label': 'Navegação principal' }, bottom('moedas'), bottom('simulador'), bottom('alertas'),
+      h('button', { type: 'button', id: 'mais', 'aria-expanded': 'false', 'aria-controls': 'sheet', onclick: () => setSheet(document.getElementById('sheet').hidden) }, icon('config'), 'Mais')),
+    h('div', { class: 'sheet-bg', id: 'sheetbg', hidden: true, onclick: () => setSheet(false) }),
+    h('div', { class: 'sheet', id: 'sheet', hidden: true, role: 'dialog', 'aria-label': 'Mais telas' }, h('h2', null, 'Mais telas'), ...MORE.map((id) => h('a', { href: `#/${id}`, id: `sheet-${id}` }, icon(id), label[id]))));
+  if (!renderShell.keys) { renderShell.keys = true; document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setSheet(false); }); }
 }
 
 function renderNotices() {
@@ -77,10 +101,11 @@ function renderNotices() {
   const bad = st.jobs.filter((j) => j.consecutiveFailures >= 2 || (j.stale && j.lastRunAt));
   if (bad.length) out.push(banner('warn', h('strong', null, 'Algumas fontes estão com problema: '), bad.map((j) => `${j.label}${j.lastOkAt ? ` (última coleta bem-sucedida ${ago(j.lastOkAt)})` : ' (nunca coletou)'}`).join('; '), '. Os dados dessas áreas podem estar desatualizados.'));
   box.replaceChildren(...out);
+  const upd = document.getElementById('updated');
+  if (upd) upd.textContent = st.generatedAt ? `Dados coletados ${ago(st.generatedAt)}` : '';
   const chipEl = document.getElementById('marketchip');
   if (chipEl) { chipEl.replaceChildren(chip(st.market.label, st.market.open ? 'ok' : ''));  chipEl.title = st.market.reason; }
-  const u = document.getElementById('unread');
-  if (u) { u.hidden = !st.unreadAlerts; u.textContent = st.unreadAlerts; }
+  for (const u of document.querySelectorAll('.unread-c')) { u.hidden = !st.unreadAlerts; u.textContent = st.unreadAlerts; }
 }
 
 async function refreshStatus() { try { state.status = await api('/status'); renderNotices(); } catch { /* sessão expirada tratada em auth-required */ } }
@@ -119,10 +144,47 @@ function fxCard(c, onChange) {
   return card;
 }
 
+function fxTile(c, onChange) {
+  const avail = (c.types || []).filter((t) => t.available);
+  const tile = h('article', { class: 'tile' });
+  const head = h('div', { class: 'head' }, h('div', null, h('div', { class: 'pair' }, c.pair), h('div', { class: 'nm' }, c.name)), favBtn('currency', c.code, c.favorite));
+  if (!avail.length) return fill(tile, head, h('p', { class: 'muted small' }, 'Aguardando a primeira coleta de dados desta moeda…'));
+  const cur = avail.find((t) => t.type === state.fxType[c.code]) || avail.find((t) => t.type === 'comercial') || avail[0];
+  const up = cur.changePct > 0;
+  return fill(tile, head,
+    h('div', { class: 'seg', role: 'group', 'aria-label': `Tipo de cotação de ${c.code}` }, avail.map((t) => h('button', { type: 'button', 'aria-pressed': String(t.type === cur.type), onclick: () => { state.fxType[c.code] = t.type; onChange(); } }, t.short))),
+    h('div', { class: 'fx-value' }, `R$ ${fmtNum(cur.value, c.decimals)}`),
+    cur.changePct == null ? h('span', { class: 'muted small' }, 'Sem fechamento anterior para comparar.')
+      : h('div', null, h('span', { class: `delta ${up ? 'up' : 'down'}` }, `${up ? '▲' : cur.changePct < 0 ? '▼' : '•'} ${fmtPct(cur.changePct)}`), h('span', { class: 'muted small' }, ` sobre ${fmtDay(cur.prevDate)}`)),
+    sparkline(cur.spark),
+    cur.stale ? banner('warn', cur.staleNote) : null,
+    h('div', { class: 'src' }, h('strong', null, cur.type === 'ptax' ? term('PTAX', cur.label) : cur.type === 'comercial' ? term('Dólar comercial', cur.label) : term('Dólar turismo', cur.label)),
+      h('span', null, `Fonte: ${cur.source}`), h('span', null, `${fmtDT(cur.quoteTs)} (Brasília) · ${ago(cur.quoteTs)}`),
+      cur.boletim ? h('span', null, `Boletim: ${cur.boletim}`) : null),
+    h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => openHistory(c, cur.type) }, 'Histórico e gráfico')));
+}
+
+function fxTable(act) {
+  const cols = [['ptax', 'PTAX', 'Banco Central do Brasil · referência oficial'], ['comercial', 'Comercial', 'Mercado entre empresas e bancos · AwesomeAPI'], ['turismo', 'Turismo', 'Venda ao viajante, com spread · AwesomeAPI']];
+  const cell = (c, k) => {
+    const t = (c.types || []).find((x) => x.type === k && x.available);
+    if (!t) return h('td', { class: 'na' }, k === 'ptax' && !c.hasPtax ? 'Sem PTAX do Banco Central' : 'Não disponível');
+    return h('td', { class: 'cell' }, h('span', { class: 'v' }, `R$ ${fmtNum(t.value, c.decimals)}`),
+      h('span', { class: 't' }, `${t.changePct == null ? 'sem variação' : fmtPct(t.changePct)} · ${fmtDT(t.quoteTs)}`), t.stale ? chip('Desatualizada', 'warn') : null);
+  };
+  return h('div', { class: 'card flush tw' }, h('table', { class: 't cmp' },
+    h('thead', null, h('tr', null, h('th', null, 'Moeda'), ...cols.map(([, l, sub]) => h('th', null, l, h('small', null, sub))), h('th', null, ''))),
+    h('tbody', null, act.map((c) => {
+      const first = (c.types || []).find((t) => t.available);
+      return h('tr', null, h('td', { class: 'pairc' }, h('strong', null, c.pair), h('span', { class: 'muted small' }, c.name)), ...cols.map(([k]) => cell(c, k)),
+        h('td', null, first ? h('button', { class: 'btn small', type: 'button', onclick: () => openHistory(c, first.type) }, 'Histórico') : null));
+    }))));
+}
+
 async function viewMoedas(main) {
   const data = await api('/currencies');
-  const grid = h('div', { class: 'grid', id: 'fxcards' });
-  const draw = () => grid.replaceChildren(...data.currencies.filter((c) => c.active).map((c) => fxCard(c, draw)));
+  const tiles = h('div', { class: 'tiles' }), cmpBox = h('div');
+  const draw = () => { const act = data.currencies.filter((c) => c.active); tiles.replaceChildren(...act.map((c) => fxTile(c, draw))); cmpBox.replaceChildren(fxTable(act)); };
   draw();
   const liveNote = h('p', { class: 'small', role: 'status' });
   clearInterval(state.live);
@@ -140,10 +202,11 @@ async function viewMoedas(main) {
   }
   fill(main, 
     h('h1', null, 'Moedas'),
-    h('p', { class: 'lead' }, 'Cotações frente ao real. Cada cartão mostra um tipo de cotação por vez; ', term('PTAX'), ', ', term('Dólar comercial', 'comercial'), ' e ', term('Dólar turismo', 'turismo'), ' são valores diferentes e nunca são misturados. Os dados não são em tempo real: a coleta acontece a cada poucos minutos.'),
+    h('p', { class: 'lead' }, 'Cotações frente ao real. Os indicadores mostram um tipo de cotação por vez e a tabela compara os três lado a lado; ', term('PTAX'), ', ', term('Dólar comercial', 'comercial'), ' e ', term('Dólar turismo', 'turismo'), ' são valores diferentes e nunca são misturados. Os dados não são em tempo real: a coleta acontece a cada poucos minutos.'),
     h('div', { class: 'row' }, chip(data.market.label, data.market.open ? 'ok' : ''), h('span', { class: 'muted small' }, data.market.reason)),
     liveNote,
-    grid,
+    h('h2', null, 'Principais indicadores'), tiles,
+    h('h2', null, 'Comparativo por tipo de cotação'), cmpBox,
     h('p', { class: 'muted small' }, 'Variação = cotação atual comparada ao último fechamento diário do mesmo tipo de cotação. Mercado: AwesomeAPI (agregador, não oficial). Referência: Banco Central do Brasil (PTAX). Para ativar outras moedas, vá em Configurações.'));
 }
 
@@ -201,7 +264,7 @@ function newsCard(n) {
 
 async function viewNoticias(main) {
   const F = state.news;
-  const list = h('div', { class: 'stack' });
+  const list = h('div', { class: 'lista noticias' });
   const load = async () => {
     list.replaceChildren(loading());
     const q = new URLSearchParams(Object.entries({ level: F.level, direction: F.direction, topic: F.topic, q: F.q, official: F.official ? '1' : '' }).filter(([, v]) => v));
@@ -267,7 +330,7 @@ function legisCard(it) {
 async function viewLegislacao(main) {
   const p = state.prefs.profile || {};
   const F = state.legis || (state.legis = { regime: p.regime || '', setor: p.setor || '', uf: p.uf || '', stage: '', onlyCurated: true, hideUndetermined: false });
-  const list = h('div', { class: 'stack' });
+  const list = h('div', { class: 'lista' });
   const load = async () => {
     list.replaceChildren(loading());
     const q = new URLSearchParams(Object.entries({ regime: F.regime, setor: F.setor, uf: F.uf, stage: F.stage, onlyCurated: F.onlyCurated ? '1' : '', hideUndetermined: F.hideUndetermined ? '1' : '' }).filter(([, v]) => v));
@@ -360,8 +423,8 @@ async function viewFavoritos(main) {
     h('h1', null, 'Favoritos'),
     !(cs.length + ns.length + ls.length) ? h('p', { class: 'lead' }, 'Marque com ☆ moedas, notícias e proposições para acompanhá-las aqui.') : null,
     cs.length ? [h('h2', null, 'Moedas'), h('div', { class: 'grid' }, cs.map((c) => fxCard(c, () => viewFavoritos(main))))] : null,
-    ns.length ? [h('h2', null, 'Notícias'), h('div', { class: 'stack' }, ns.map(newsCard))] : null,
-    ls.length ? [h('h2', null, 'Legislação'), h('div', { class: 'stack' }, ls.map(legisCard))] : null);
+    ns.length ? [h('h2', null, 'Notícias'), h('div', { class: 'lista noticias' }, ns.map(newsCard))] : null,
+    ls.length ? [h('h2', null, 'Legislação'), h('div', { class: 'lista' }, ls.map(legisCard))] : null);
 }
 
 // =============== Configurações ===============
@@ -790,7 +853,12 @@ const VIEWS = { moedas: viewMoedas, noticias: viewNoticias, legislacao: viewLegi
 async function route() {
   const id = (location.hash.replace(/^#\//, '') || 'moedas').split('?')[0];
   const view = VIEWS[id] || viewMoedas;
-  for (const [rid] of ROUTES) { const a = document.getElementById(`tab-${rid}`); if (a) { if (rid === id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); } }
+  for (const [rid] of ROUTES) for (const p of ['tab-', 'btab-', 'sheet-']) { const a = document.getElementById(p + rid); if (a) { if (rid === id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); } }
+  const mais = document.getElementById('mais');
+  if (mais) { if (MAIN3.includes(id)) mais.removeAttribute('aria-current'); else mais.setAttribute('aria-current', 'page'); }
+  const pt = document.getElementById('pagetitle');
+  if (pt) pt.textContent = (ROUTES.find(([rid]) => rid === id) || ROUTES[0])[1];
+  setSheet(false);
   const main = document.getElementById('main');
   fill(main, loading());
   try { await view(main); } catch (e) { if (e.message !== 'Sessão expirada') fill(main, errBox(e)); }
@@ -804,7 +872,7 @@ function showLogin(msg) {
   app.replaceChildren(h('form', { class: 'card login stack', onsubmit: async (e) => {
     e.preventDefault();
     try { await api('/login', { method: 'POST', body: { password: e.target.password.value } }); start(); } catch (err) { document.getElementById('lerr').textContent = err.message; }
-  } }, h('h1', null, 'Monitor Econômico e Tributário'), h('p', { class: 'muted' }, msg || 'Informe a senha de acesso.'),
+  } }, h('h1', null, 'RP CÂMBIOS'), h('p', { class: 'muted' }, msg || 'Informe a senha de acesso.'),
   h('label', { class: 'field' }, 'Senha', h('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true, autofocus: true })),
   h('div', { id: 'lerr', class: 'small', role: 'alert' }), h('button', { class: 'btn primary', type: 'submit' }, 'Entrar')));
 }
