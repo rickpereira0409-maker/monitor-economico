@@ -41,15 +41,30 @@ const ROUTES = [
   ['alertas', 'Alertas'], ['favoritos', 'Favoritos'], ['config', 'Configurações'],
 ];
 
+const ICONS = {
+  moedas: ['M3 17l6-6 4 4 8-8', 'M15 7h6v6'],
+  noticias: ['M4 5h13v14H6a2 2 0 0 1-2-2V5z', 'M17 9h3v8a2 2 0 0 1-2 2', 'M8 9h6M8 13h6'],
+  legislacao: ['M12 3l9 5H3l9-5z', 'M5 10v8M10 10v8M14 10v8M19 10v8', 'M3 20h18'],
+  agenda: ['M4 6h16v14H4z', 'M4 10h16M9 3v4M15 3v4'],
+  simulador: ['M6 3h12v18H6z', 'M9 7h6', 'M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01'],
+  tributos: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M3 12h18', 'M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'],
+  alertas: ['M6 16v-5a6 6 0 0 1 12 0v5l2 2H4l2-2z', 'M10 21h4'],
+  favoritos: ['M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z'],
+  config: ['M4 7h10M18 7h2M4 17h2M10 17h10', 'M14 5v4M6 15v4'],
+};
+const icon = (name) => s('svg', { class: 'ico', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, ...ICONS[name].map((d) => s('path', { d })));
+const GROUPS = [['Mercado', ['moedas', 'noticias']], ['Tributos e legislação', ['legislacao', 'agenda', 'simulador', 'tributos']], ['Sistema', ['alertas', 'favoritos', 'config']]];
+const loading = (text = 'Carregando…') => h('div', { class: 'state', role: 'status' }, h('span', { class: 'spin', 'aria-hidden': 'true' }), text);
+
 function renderShell() {
-  app.replaceChildren(
-    h('header', { class: 'top' },
-      h('div', { class: 'top-in' },
-        h('div', { class: 'brand' }, h('span', { class: 'logo', 'aria-hidden': 'true' }, s('svg', { viewBox: '0 0 32 32' }, s('path', { d: 'M6 21l6-7 5 4 9-11', fill: 'none', stroke: '#fff', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }))), 'Monitor Econômico e Tributário'),
-        h('span', { id: 'marketchip' }),
-        state.status?.authRequired ? h('button', { class: 'btn small', type: 'button', onclick: async () => { await api('/logout', { method: 'POST' }).catch(() => {}); location.reload(); } }, 'Sair') : null),
-      h('nav', { class: 'tabs', 'aria-label': 'Seções' }, ROUTES.map(([id, label]) => h('a', { href: `#/${id}`, id: `tab-${id}` }, label, id === 'alertas' ? h('span', { class: 'count', id: 'unread', hidden: true }) : null)))),
-    h('div', { class: 'shell' }, h('div', { id: 'notices' }), h('main', { id: 'main', tabindex: -1 })));
+  const label = Object.fromEntries(ROUTES);
+  app.replaceChildren(h('div', { class: 'layout' },
+    h('aside', { class: 'side' },
+      h('div', { class: 'brand' }, h('span', { class: 'logo', 'aria-hidden': 'true' }, s('svg', { viewBox: '0 0 32 32' }, s('path', { d: 'M6 21l6-7 5 4 9-11', fill: 'none', stroke: '#fff', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }))), h('span', null, 'Monitor Econômico e Tributário', h('small', null, 'Câmbio e tributos · Lucro Real'))),
+      h('nav', { class: 'tabs', 'aria-label': 'Seções' }, GROUPS.flatMap(([g, ids]) => [h('div', { class: 'grp' }, g), ...ids.map((id) => h('a', { href: `#/${id}`, id: `tab-${id}` }, icon(id), label[id], id === 'alertas' ? h('span', { class: 'count', id: 'unread', hidden: true }) : null))])),
+      h('div', { class: 'side-foot' }, h('span', { id: 'marketchip' }),
+        state.status?.authRequired ? h('button', { class: 'btn small', type: 'button', onclick: async () => { await api('/logout', { method: 'POST' }).catch(() => {}); location.reload(); } }, 'Sair') : null)),
+    h('div', { class: 'content' }, h('div', { class: 'shell' }, h('div', { id: 'notices' }), h('main', { id: 'main', tabindex: -1 })))));
 }
 
 function renderNotices() {
@@ -106,7 +121,7 @@ function fxCard(c, onChange) {
 
 async function viewMoedas(main) {
   const data = await api('/currencies');
-  const grid = h('div', { class: 'grid' });
+  const grid = h('div', { class: 'grid', id: 'fxcards' });
   const draw = () => grid.replaceChildren(...data.currencies.filter((c) => c.active).map((c) => fxCard(c, draw)));
   draw();
   const liveNote = h('p', { class: 'small', role: 'status' });
@@ -137,7 +152,7 @@ async function openHistory(c, type0) {
   let type = type0, range = '30d';
   const body = h('div');
   const load = async () => {
-    fill(body, h('p', { class: 'muted' }, 'Carregando…'));
+    fill(body, loading());
     try {
       const d = await api(`/currencies/${c.code}/history?type=${type}&range=${range}`);
       fill(body, 
@@ -188,11 +203,11 @@ async function viewNoticias(main) {
   const F = state.news;
   const list = h('div', { class: 'stack' });
   const load = async () => {
-    list.replaceChildren(h('p', { class: 'muted' }, 'Carregando…'));
+    list.replaceChildren(loading());
     const q = new URLSearchParams(Object.entries({ level: F.level, direction: F.direction, topic: F.topic, q: F.q, official: F.official ? '1' : '' }).filter(([, v]) => v));
     try {
       const items = await api(`/news?${q}`);
-      list.replaceChildren(...(items.length ? items.map(newsCard) : [h('p', { class: 'muted' }, 'Nenhuma notícia com esses filtros. O sistema coleta novas publicações a cada ~20 minutos.')]));
+      list.replaceChildren(...(items.length ? items.map(newsCard) : [h('p', { class: 'empty' }, 'Nenhuma notícia com esses filtros. O sistema coleta novas publicações a cada ~20 minutos.')]));
     } catch (e) { list.replaceChildren(errBox(e)); }
   };
   const sel = (label, key, opts) => h('label', { class: 'field' }, label, h('select', { onchange: (e) => { F[key] = e.target.value; load(); } }, opts.map(([v, l]) => h('option', { value: v, selected: F[key] === v }, l))));
@@ -254,11 +269,11 @@ async function viewLegislacao(main) {
   const F = state.legis || (state.legis = { regime: p.regime || '', setor: p.setor || '', uf: p.uf || '', stage: '', onlyCurated: true, hideUndetermined: false });
   const list = h('div', { class: 'stack' });
   const load = async () => {
-    list.replaceChildren(h('p', { class: 'muted' }, 'Carregando…'));
+    list.replaceChildren(loading());
     const q = new URLSearchParams(Object.entries({ regime: F.regime, setor: F.setor, uf: F.uf, stage: F.stage, onlyCurated: F.onlyCurated ? '1' : '', hideUndetermined: F.hideUndetermined ? '1' : '' }).filter(([, v]) => v));
     try {
       const items = await api(`/legislation?${q}`);
-      list.replaceChildren(...(items.length ? items.map(legisCard) : [h('p', { class: 'muted' }, 'Nenhuma proposição ou norma com esses filtros. Os dados são carregados pela primeira coleta (alguns segundos após iniciar o servidor).')]));
+      list.replaceChildren(...(items.length ? items.map(legisCard) : [h('p', { class: 'empty' }, 'Nenhuma proposição ou norma com esses filtros. Os dados são carregados pela primeira coleta (alguns segundos após iniciar o servidor).')]));
     } catch (e) { list.replaceChildren(errBox(e)); }
   };
   const sel = (label, key, opts) => h('label', { class: 'field' }, label, h('select', { onchange: (e) => { F[key] = e.target.value; load(); } }, opts.map(([v, l]) => h('option', { value: v, selected: F[key] === v }, l))));
@@ -302,7 +317,7 @@ async function viewAgenda(main) {
     h('h1', null, 'Agenda de eventos e prazos'),
     h('p', { class: 'lead' }, 'Prazos que você cadastra e movimentações recentes das proposições acompanhadas. O sistema não inventa datas: marcos legais só entram na agenda quando você os cadastra com a fonte oficial.'),
     state.static ? banner('info', 'Para cadastrar prazos, edite a lista "deadlines" no arquivo config/settings.json do repositório no GitHub (título, data AAAA-MM-DD e link oficial). Eles entram na próxima coleta e geram lembretes no celular.', ' ', ext(`${repoUrl()}/edit/main/config/settings.json`, 'Abrir o arquivo para editar ↗')) : form,
-    h('h2', null, 'Próximos prazos'), h('div', { class: 'stack' }, d.upcoming.length ? d.upcoming.map(row) : [h('p', { class: 'muted' }, 'Nenhum prazo cadastrado.')]),
+    h('h2', null, 'Próximos prazos'), h('div', { class: 'stack' }, d.upcoming.length ? d.upcoming.map(row) : [h('p', { class: 'empty' }, 'Nenhum prazo cadastrado.')]),
     h('h2', null, 'Movimentações legislativas recentes (últimos 45 dias)'),
     h('div', { class: 'stack' }, d.recentMoves.length ? d.recentMoves.map((m) => h('div', { class: 'card alert-row' }, h('strong', null, m.title), h('div', { class: 'small muted' }, `${fmtDT(m.ts)} · ${m.stage ? state.meta.stages.find((x) => x.id === m.stage)?.label : ''}`), h('div', { class: 'small' }, (m.descricao || m.situacao || '').slice(0, 300)), ext(m.official_url, 'Ficha oficial ↗', 'small'))) : [h('p', { class: 'muted' }, 'Sem movimentações recentes nas proposições acompanhadas.')]),
     d.past.length ? [h('h2', null, 'Prazos passados'), h('div', { class: 'stack' }, d.past.map(row))] : null);
@@ -321,7 +336,7 @@ async function viewAlertas(main) {
           ...a.delivery.map((x) => chip(`${CH_LABEL[x.channel] || x.channel}:${{ sent: 'enviado', pending: 'na fila', failed: 'falhou', skipped: 'não enviado' }[x.status] || x.status}`, x.status === 'failed' ? 'bad' : '')),
           a.read ? null : h('button', { class: 'btn small', type: 'button', onclick: async () => { await api(`/alerts/${a.id}/read`, { method: 'POST', body: {} }); await refreshStatus(); load(); } }, 'Marcar como lido')),
         h('strong', null, a.title), a.body ? h('div', { class: 'body small' }, a.body) : null,
-        a.link ? (a.link.startsWith('#') ? h('a', { href: a.link, class: 'small' }, 'Abrir no painel') : ext(a.link, 'Abrir fonte ↗', 'small')) : null)) : [h('p', { class: 'muted' }, 'Nenhum alerta ainda. Configure regras em Configurações.')]));
+        a.link ? (a.link.startsWith('#') ? h('a', { href: a.link, class: 'small' }, 'Abrir no painel') : ext(a.link, 'Abrir fonte ↗', 'small')) : null)) : [h('p', { class: 'empty' }, 'Nenhum alerta ainda. Configure regras em Configurações.')]));
     } catch (e) { list.replaceChildren(errBox(e)); }
   };
   fill(main, 
@@ -571,14 +586,14 @@ async function viewSimulador(main) {
     if (modo.value === 'recebimento') {
       const r = simulateReceipt({ amount, rate, fee: feeBrl(rate), iofPct: +iofPct.value || 0 });
       res = r;
-      out.replaceChildren(h('h3', null, 'Quanto você recebe'), h('table', { class: 't' }, h('tbody', null,
+      out.replaceChildren(h('div', { class: 'kpi' }, h('span', { class: 'label-kicker' }, 'Você recebe (líquido)'), h('div', { class: 'val' }, brl(r.liquido)), h('div', { class: 'sub' }, `Taxa efetiva R$ ${fmtNum(r.taxaEfetiva, 4)} por unidade`)), h('table', { class: 't' }, h('tbody', null,
         row('Taxa aplicada', `R$ ${fmtNum(rate, decimals())}`), row('Valor bruto em reais', brl(r.reais)), row('IOF', brl(r.iof)), row('Tarifa', brl(r.fee)),
         row('Você recebe (líquido)', brl(r.liquido), true), row('Taxa efetiva por unidade', `R$ ${fmtNum(r.taxaEfetiva, 4)}`))),
       h('p', { class: 'muted small' }, 'Exportação: IOF zero para receitas de exportação (Decreto 6.306, art. 15-B, I). Spread do banco entra na taxa informada.'));
     } else {
       const r = simulate({ amount, rate, iofPct: +iofPct.value || 0, irPct: +irPct.value || 0, grossUp: gross.checked, fee: feeBrl(rate) });
       res = r;
-      out.replaceChildren(h('h3', null, 'Quanto custa'), h('table', { class: 't' }, h('tbody', null,
+      out.replaceChildren(h('div', { class: 'kpi' }, h('span', { class: 'label-kicker' }, 'Custo total da remessa (IOF, IR e tarifa)'), h('div', { class: 'val' }, brl(r.total)), h('div', { class: 'sub' }, `VET com IR R$ ${fmtNum(r.vetComIr, 4)} por unidade · ${fmtNum(r.acimaDaTaxaPct, 2)}% acima da taxa`)), h('table', { class: 't' }, h('tbody', null,
         row('Taxa aplicada', `R$ ${fmtNum(rate, decimals())}`), row('Valor em reais (valor × taxa)', brl(r.reais)), row(`IOF (${fmtNum(+iofPct.value || 0, 2)}%)`, brl(r.iof)),
         row(`IR (${fmtNum(+irPct.value || 0, 2)}%${gross.checked && +irPct.value > 0 ? ', gross-up' : ''})${gross.checked && +irPct.value > 0 ? ` sobre base ${brl(r.irBase)}` : ''}`, brl(r.ir)),
         row('Tarifa', brl(r.fee)), row('Custo total em reais', brl(r.total), true),
@@ -694,7 +709,7 @@ async function viewSimulador(main) {
     const ops = loadOps();
     opsBox.replaceChildren(ops.length ? h('table', { class: 't' }, h('thead', null, h('tr', null, ['Data', 'País / finalidade', 'IOF', 'IR', 'Taxa vs PTAX', ''].map((x) => h('th', null, x)))),
       h('tbody', null, ops.map((o, i) => h('tr', null, h('td', null, o.data), h('td', null, `${o.pais || '—'} · ${o.finalidade || '—'}`), h('td', null, `${fmtNum(o.iofPct, 2)}%`), h('td', null, `${fmtNum(o.irPct, 2)}%${o.grossUp && o.irPct ? ' (gross-up)' : ''}`),
-        h('td', null, o.spreadVsPtax == null ? '—' : `${fmtPct(o.spreadVsPtax)}`), h('td', null, h('button', { class: 'btn small danger', type: 'button', onclick: () => { saveOps(loadOps().filter((_, j) => j !== i)); paintOps(); } }, 'Remover')))))) : h('p', { class: 'muted' }, 'Nenhuma operação registrada ainda.'));
+        h('td', null, o.spreadVsPtax == null ? '—' : `${fmtPct(o.spreadVsPtax)}`), h('td', null, h('button', { class: 'btn small danger', type: 'button', onclick: () => { saveOps(loadOps().filter((_, j) => j !== i)); paintOps(); } }, 'Remover')))))) : h('p', { class: 'empty' }, 'Nenhuma operação registrada ainda.'));
   };
   const pais = h('input', { type: 'text', maxlength: 40, placeholder: 'ex.: Panamá' }), fin = h('input', { type: 'text', maxlength: 80, placeholder: 'ex.: serviço de software' });
   const salvar = h('button', { class: 'btn', type: 'button', onclick: () => {
@@ -708,23 +723,23 @@ async function viewSimulador(main) {
   fill(main,
     h('h1', null, 'Simulador de remessa'),
     h('p', { class: 'lead' }, 'Estime rapidamente quanto custa pagar ou receber do exterior, antes de a resposta do banco chegar. As alíquotas são parâmetros que você controla: as predefinições indicam quais foram vistas em operação real, quais estão no texto oficial e quais ainda estão ', h('strong', null, 'a confirmar'), '.'),
+    h('div', { class: 'sim' }, h('div', { class: 'sim-result' }, out), h('div', { class: 'sim-form' },
     h('div', { class: 'card stack' }, h('h3', null, 'Ler uma invoice'),
       h('p', { class: 'small muted' }, 'Anexe o PDF (com texto) ou cole o texto. O app sugere valor, moeda, país e natureza, e você confere antes de simular. O arquivo é lido neste aparelho e não é enviado nem salvo.'),
       h('div', { class: 'filters' }, field('Arquivo', invFile), field('Texto da invoice', invText), h('button', { class: 'btn primary', type: 'button', onclick: () => showInvoice(parseInvoice(invText.value)) }, 'Ler texto colado')), invOut),
     h('div', { class: 'card stack' },
-      h('div', { class: 'filters' }, field('Tipo de operação', modo), field('Predefinição', preset)), nota,
+      h('h3', { class: 'sim-section' }, 'Operação'), h('div', { class: 'filters' }, field('Tipo de operação', modo), field('Predefinição', preset)), nota,
       h('div', { class: 'filters' }, field('País do fornecedor', paisSel), field('Natureza do pagamento', natSel)), sugestao,
-      h('div', { class: 'filters' }, h('label', { class: 'check' }, incluirOutros, 'Estimar também CIDE/PIS/Cofins (opcional; a conferência padrão é só IRRF + IOF)'), field('CIDE (%)', cideIn, '0 = não incluir'), field('PIS-imp. (%)', pisIn, '0 = não incluir'), field('Cofins-imp. (%)', cofinsIn, '0 = não incluir'), field('ISS do município (%)', issIn, 'Não se aplica ao seu caso (0)')),
-      h('div', { class: 'filters' }, field('Moeda', moeda), field('Taxa de referência', fonte), field('Spread do banco sobre a referência (%)', spread, 'Só vale para PTAX/comercial/turismo'), field('Taxa do banco (se informar)', taxa), field('Data do câmbio', dataCambio, 'Define a PTAX usada'), ptaxNote),
-      h('div', { class: 'filters' }, field('Valor em moeda estrangeira', valor), field('IOF (%)', iofPct), field('IR (%)', irPct), field('Tarifas (R$)', tarifa), field('Tarifa por cotação (na moeda, ex.: 30)', tarifaME, 'Convertida pela taxa e somada ao total'), field('Nº de cotações', qtdServ), h('label', { class: 'check' }, gross, 'IR por conta do devedor (gross-up)'))),
-    out,
+      h('h3', { class: 'sim-section' }, 'Tributos adicionais (opcional)'), h('div', { class: 'filters' }, h('label', { class: 'check' }, incluirOutros, 'Estimar também CIDE/PIS/Cofins (opcional; a conferência padrão é só IRRF + IOF)'), field('CIDE (%)', cideIn, '0 = não incluir'), field('PIS-imp. (%)', pisIn, '0 = não incluir'), field('Cofins-imp. (%)', cofinsIn, '0 = não incluir'), field('ISS do município (%)', issIn, 'Não se aplica ao seu caso (0)')),
+      h('h3', { class: 'sim-section' }, 'Câmbio'), h('div', { class: 'filters' }, field('Moeda', moeda), field('Taxa de referência', fonte), field('Spread do banco sobre a referência (%)', spread, 'Só vale para PTAX/comercial/turismo'), field('Taxa do banco (se informar)', taxa), field('Data do câmbio', dataCambio, 'Define a PTAX usada'), ptaxNote),
+      h('h3', { class: 'sim-section' }, 'Valores e tarifas'), h('div', { class: 'filters' }, field('Valor em moeda estrangeira', valor), field('IOF (%)', iofPct), field('IR (%)', irPct), field('Tarifas (R$)', tarifa), field('Tarifa por cotação (na moeda, ex.: 30)', tarifaME, 'Convertida pela taxa e somada ao total'), field('Nº de cotações', qtdServ), h('label', { class: 'check' }, gross, 'IR por conta do devedor (gross-up)'))),
     h('div', { class: 'card stack' }, h('h3', null, 'Guardar o que o banco cobrou'), h('p', { class: 'small muted' }, 'Registra só percentuais, país e finalidade neste aparelho (não vai para o GitHub). Serve de tabela de consulta para as próximas cotações.'),
       h('div', { class: 'filters' }, field('País', pais), field('Finalidade / natureza', fin), salvar)),
     h('h2', null, 'Conferir uma confirmação de câmbio'),
     h('div', { class: 'card stack' }, h('p', { class: 'small muted' }, 'Digite os valores impressos pelo banco. O app confere IOF e IR e avisa se faltar imposto, como no caso do IR que não foi retido.'),
       h('div', { class: 'filters' }, field('Valor em moeda estrangeira', cAmount), field('Taxa de câmbio', cRate), field('Valor em reais', cReais), field('IOF cobrado (R$)', cIof), field('IR cobrado (R$)', cIr)),
       h('div', { class: 'filters' }, field('IOF esperado (%)', cIofPct), field('IR esperado (%)', cIrPct), h('label', { class: 'check' }, cGross, 'IR com gross-up')), cOut),
-    h('h2', null, 'Minhas operações'), h('div', { class: 'card' }, opsBox));
+    h('h2', null, 'Minhas operações'), h('div', { class: 'card' }, opsBox))));
   compute();
 }
 
@@ -733,7 +748,7 @@ function viewTributos(main) {
   const chipS = (st) => chip(STATUS[st].label, STATUS[st].cls);
   const fontesNodes = (ids) => (ids || []).flatMap((id, i) => (FONTES[id] ? [i ? ' · ' : '', ext(FONTES[id][1], FONTES[id][0])] : []));
   const nats = Object.entries(NATUREZAS);
-  const tabela = h('div', { class: 'card' }, h('table', { class: 't' },
+  const tabela = h('div', { class: 'card flush tw' }, h('table', { class: 't' },
     h('thead', null, h('tr', null, h('th', null, 'IRRF na remessa'), ...nats.map(([, n]) => h('th', null, n.label)))),
     h('tbody', null, PAISES_LISTA.map((p) => h('tr', null, h('td', null, h('strong', null, p)), ...nats.map(([k]) => {
       const s = sugerirIR(p, k);
@@ -777,7 +792,7 @@ async function route() {
   const view = VIEWS[id] || viewMoedas;
   for (const [rid] of ROUTES) { const a = document.getElementById(`tab-${rid}`); if (a) { if (rid === id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); } }
   const main = document.getElementById('main');
-  fill(main, h('p', { class: 'muted' }, 'Carregando…'));
+  fill(main, loading());
   try { await view(main); } catch (e) { if (e.message !== 'Sessão expirada') fill(main, errBox(e)); }
   main.focus({ preventScroll: true });
   clearInterval(state.timer);
