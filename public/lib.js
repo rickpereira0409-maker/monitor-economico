@@ -103,7 +103,7 @@ export function sparkline(values) {
 }
 
 /** points: [{t, v}]; t é ISO (intradiário) ou 'YYYY-MM-DD'. */
-export function lineChart(points, { decimals = 4, intraday = false } = {}) {
+export function lineChart(points, { decimals = 4, intraday = false, prefix = 'R$ ', suffix = '' } = {}) {
   const W = 720, H = 300, m = { l: 62, r: 14, t: 14, b: 30 };
   const wrap = h('div', { class: 'chart-wrap' });
   if (points.length < 2) { wrap.append(h('p', { class: 'muted' }, 'Ainda não há pontos suficientes para o gráfico neste período. O sistema acumula o histórico a cada coleta.')); return wrap; }
@@ -136,7 +136,7 @@ export function lineChart(points, { decimals = 4, intraday = false } = {}) {
     const cx = x(ts[best]), cy = y(vs[best]);
     cursor.setAttribute('x1', cx); cursor.setAttribute('x2', cx); cursor.setAttribute('visibility', 'visible');
     dot.setAttribute('cx', cx); dot.setAttribute('cy', cy); dot.setAttribute('visibility', 'visible');
-    tip.hidden = false; tip.textContent = `${lab(ts[best])} — R$ ${fmtNum(vs[best], decimals)}`;
+    tip.hidden = false; tip.textContent = `${lab(ts[best])} — ${prefix}${fmtNum(vs[best], decimals)}${suffix}`;
     tip.style.left = `${(cx / W) * r.width}px`; tip.style.top = `${(cy / H) * r.height}px`;
   };
   svg.addEventListener('pointermove', move);

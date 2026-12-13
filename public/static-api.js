@@ -121,11 +121,14 @@ export function createStaticApi({ fetchJson, storage }) {
         d.market = marketStatusClient();
         return d;
       }
+      case '/parallel': return file('parallel.json');
       case '/news': { const n = await file('news.json'); return filterNews(n.map((x) => ({ ...x, favorite: favs.has(`news:${x.id}`) })), q, favs); }
       case '/legislation': return filterLegis(await file('legislation.json'), q, favs);
       default: {
         let m = /^\/currencies\/([A-Za-z]{3})\/history$/.exec(p);
         if (m) return file(`history/${m[1].toUpperCase()}-${safeId(q.type || 'comercial')}-${safeId(q.range || '30d')}.json`);
+        m = /^\/parallel\/([A-Za-z]{2})\/history$/.exec(p);
+        if (m) return file(`parallel-history/${m[1].toUpperCase()}-${safeId(q.kind || 'paralelo')}-${safeId(q.range || '30d')}.json`);
         m = /^\/legislation\/(.+)\/events$/.exec(p);
         if (m) return file(`legis-events/${safeId(decodeURIComponent(m[1]))}.json`);
         throw new Error('Rota não encontrada');

@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { currenciesView, historyView, newsView, legislationView, legislationDetail, agendaView, alertsView } from './views.js';
+import { currenciesView, historyView, newsView, legislationView, legislationDetail, agendaView, alertsView, parallelView, parallelHistory, PARALLEL_RANGES } from './views.js';
+import { PARALLEL } from '../config/parallel.js';
 import { buildMeta } from './meta.js';
 import { jobStatus } from '../scheduler.js';
 import { getPrefs } from '../db.js';
@@ -15,12 +16,15 @@ export function buildSiteData(db, dir, { jobs, channels, now = new Date() }) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'history'), { recursive: true });
   mkdirSync(join(dir, 'legis-events'), { recursive: true });
+  mkdirSync(join(dir, 'parallel-history'), { recursive: true });
   const put = (name, obj) => writeFileSync(join(dir, name), JSON.stringify(obj));
 
   const cur = currenciesView(db, now);
   put('currencies.json', cur);
   put('meta.json', buildMeta());
   put('news.json', newsView(db, {}));
+  put('parallel.json', parallelView(db, now));
+  for (const c of PARALLEL) for (const k of ['oficial', 'paralelo', 'brecha']) for (const r of PARALLEL_RANGES) put(`parallel-history/${c.code}-${k}-${r}.json`, parallelHistory(db, c.code, k, r, now));
   const legis = legislationView(db, {});
   put('legislation.json', legis);
   for (const it of legis) put(`legis-events/${safe(it.id)}.json`, legislationDetail(db, it.id));

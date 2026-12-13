@@ -37,6 +37,19 @@ CREATE TABLE IF NOT EXISTS fx_daily (
   PRIMARY KEY (code, rate_type, date)
 );
 
+-- Mercado paralelo (câmbio informal): referência de agregadores. kind: oficial | paralelo. Valores em moeda local por US$ 1.
+CREATE TABLE IF NOT EXISTS parallel_quotes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, country TEXT NOT NULL, kind TEXT NOT NULL, source TEXT NOT NULL,
+  buy REAL, sell REAL NOT NULL, quote_ts TEXT NOT NULL, fetched_at TEXT NOT NULL,
+  UNIQUE (country, kind, quote_ts)
+);
+CREATE INDEX IF NOT EXISTS idx_parq ON parallel_quotes (country, kind, quote_ts);
+CREATE TABLE IF NOT EXISTS parallel_daily (
+  country TEXT NOT NULL, kind TEXT NOT NULL, date TEXT NOT NULL, buy REAL, sell REAL NOT NULL, source TEXT NOT NULL,
+  final INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL,
+  PRIMARY KEY (country, kind, date)
+);
+
 CREATE TABLE IF NOT EXISTS news (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   key TEXT NOT NULL UNIQUE, norm_title TEXT NOT NULL,

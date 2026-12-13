@@ -259,3 +259,6 @@ nav.bottom, .sheet, .sheet-bg { display: none; }
 }
 table.cmp td.pairc { white-space: nowrap; }
 table.cmp td.cell { white-space: nowrap; }
+table.cmp td.upd .t { white-space: normal; }
+.tw, .tw table, table.t td, table.t th { overflow-wrap: normal; }
+table.t .btn { white-space: nowrap; }

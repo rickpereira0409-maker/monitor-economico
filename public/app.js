@@ -181,8 +181,60 @@ function fxTable(act) {
     }))));
 }
 
+// =============== Mercado paralelo (referência informal) ===============
+function parallelSection(par) {
+  if (!par) return [h('h2', null, 'Mercado paralelo (referência informal)'), banner('warn', 'Não foi possível carregar as cotações do mercado paralelo agora. As demais cotações não foram afetadas.')];
+  const side = (x, big) => (x.available
+    ? [h('span', { class: 'v' }, fmtNum(x.sell, 2)), h('span', { class: 't' }, `venda${x.buy != null ? ` · compra ${fmtNum(x.buy, 2)}` : ''}`)]
+    : [h('span', { class: 'muted' }, 'Sem dados')]);
+  const rows = par.countries.map((c) => {
+    const when = (x) => (x.available ? `${x.kind === 'oficial' ? 'Oficial' : 'Paralelo'}: ${fmtDT(x.quoteTs)} · ${ago(x.quoteTs)}` : null);
+    const stale = (c.oficial.stale || c.paralelo.stale);
+    return h('tr', null,
+      h('td', { class: 'pairc' }, h('strong', null, c.name), h('span', { class: 'muted small' }, c.unit)),
+      h('td', { class: 'cell' }, ...side(c.oficial)),
+      h('td', { class: 'cell' }, ...side(c.paralelo), h('span', { class: 't' }, c.paralelo.label)),
+      h('td', { class: 'cell' }, c.gapPct == null ? h('span', { class: 'muted' }, '—') : [h('span', { class: 'v' }, fmtPct(c.gapPct)), h('span', { class: 't' }, c.prevGapPct == null ? 'sobre o oficial (venda)' : `sobre o oficial · dia anterior ${fmtPct(c.prevGapPct)}`)]),
+      h('td', { class: 'cell upd' }, ...[when(c.oficial), when(c.paralelo)].filter(Boolean).map((t) => h('span', { class: 't' }, t)), h('span', { class: 't' }, `Fonte: ${c.sourceName}`), stale ? chip('Desatualizada', 'warn') : null),
+      h('td', null, c.paralelo.available ? h('button', { class: 'btn small', type: 'button', onclick: () => openParallelHistory(c) }, 'Histórico') : null));
+  });
+  return [
+    h('h2', null, 'Mercado paralelo (referência informal)'),
+    banner('warn', h('strong', null, 'Não é cotação para operar. '), par.note),
+    h('div', { class: 'card flush tw' }, h('table', { class: 't cmp' },
+      h('thead', null, h('tr', null, h('th', null, 'País'), h('th', null, 'Oficial', h('small', null, 'cotação oficial do país')), h('th', null, 'Paralelo', h('small', null, 'câmbio informal, não oficial')), h('th', null, 'Diferença', h('small', null, 'paralelo sobre oficial')), h('th', null, 'Atualização e fonte'), h('th', null, ''))),
+      h('tbody', null, rows))),
+    h('p', { class: 'muted small' }, 'Só Argentina e Bolívia têm cotação informal divulgada publicamente. Paraguai, Peru, Chile, Colômbia e Panamá não aparecem porque não há fonte pública confiável.'),
+  ];
+}
+
+async function openParallelHistory(c) {
+  const dlg = h('dialog', { 'aria-label': `Histórico do mercado paralelo: ${c.name}` });
+  let kind = 'paralelo', range = '30d';
+  const body = h('div');
+  const load = async () => {
+    fill(body, loading());
+    try {
+      const d = await api(`/parallel/${c.code}/history?kind=${kind}&range=${range}`);
+      const pct = kind === 'brecha';
+      fill(body,
+        h('p', { class: 'small muted' }, `${d.label} · ${pct ? 'em %' : d.unit} · fonte: ${c.sourceName}`),
+        lineChart(d.points, { decimals: 2, prefix: '', suffix: pct ? '%' : '' }),
+        d.stats ? h('p', { class: 'small' }, `Mínimo ${fmtNum(d.stats.min, 2)}${pct ? '%' : ''} · Máximo ${fmtNum(d.stats.max, 2)}${pct ? '%' : ''}${d.stats.changePct != null ? ` · Variação no período ${fmtPct(d.stats.changePct)}` : ''}`) : null,
+        c.code === 'BO' ? h('p', { class: 'small muted' }, 'O histórico da Bolívia começa na primeira coleta deste app e vai crescendo a cada dia.') : null);
+    } catch (e) { fill(body, errBox(e)); }
+  };
+  const seg = (items, get, set) => h('div', { class: 'seg' }, items.map(([v, l]) => h('button', { type: 'button', 'aria-pressed': String(get() === v), onclick: (e) => { set(v); e.currentTarget.parentElement.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); load(); } }, l)));
+  dlg.append(
+    h('div', { class: 'row' }, h('h2', { class: 'grow' }, `${c.name}: oficial × paralelo`), h('button', { class: 'btn small', type: 'button', onclick: () => dlg.close() }, 'Fechar')),
+    h('div', { class: 'row' }, seg([['paralelo', 'Paralelo'], ['oficial', 'Oficial'], ['brecha', 'Diferença %']], () => kind, (v) => { kind = v; }), seg([['7d', '7 dias'], ['30d', '30 dias'], ['90d', '90 dias']], () => range, (v) => { range = v; })),
+    body);
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg); dlg.showModal(); load();
+}
+
 async function viewMoedas(main) {
-  const data = await api('/currencies');
+  const [data, par] = await Promise.all([api('/currencies'), api('/parallel').catch(() => null)]);
   const tiles = h('div', { class: 'tiles' }), cmpBox = h('div');
   const draw = () => { const act = data.currencies.filter((c) => c.active); tiles.replaceChildren(...act.map((c) => fxTile(c, draw))); cmpBox.replaceChildren(fxTable(act)); };
   draw();
@@ -207,6 +259,7 @@ async function viewMoedas(main) {
     liveNote,
     h('h2', null, 'Principais indicadores'), tiles,
     h('h2', null, 'Comparativo por tipo de cotação'), cmpBox,
+    parallelSection(par),
     h('p', { class: 'muted small' }, 'Variação = cotação atual comparada ao último fechamento diário do mesmo tipo de cotação. Mercado: AwesomeAPI (agregador, não oficial). Referência: Banco Central do Brasil (PTAX). Para ativar outras moedas, vá em Configurações.'));
 }
 

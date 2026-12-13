@@ -8,7 +8,7 @@ import { config, channelAvailability } from './config.js';
 import { openDb, getPrefs, setPrefs, DEFAULT_PREFS } from './db.js';
 import { buildJobs } from './jobs.js';
 import { createScheduler, jobStatus } from './scheduler.js';
-import { currenciesView, historyView, newsView, legislationView, legislationDetail, agendaView, alertsView } from './services/views.js';
+import { currenciesView, historyView, newsView, legislationView, legislationDetail, agendaView, alertsView, parallelView, parallelHistory } from './services/views.js';
 import { ensureDefaultRules, addRule, RULE_TYPES } from './alerts/engine.js';
 import { realSender, formatMessage } from './alerts/channels.js';
 import { byCode, CATALOG } from './config/currencies.js';
@@ -159,6 +159,12 @@ export function createApp(db, jobs) {
     return { ok: true };
   });
 
+  add('GET', '/api/parallel', () => parallelView(db));
+  add('GET', '/api/parallel/:country/history', ({ params, query }) => {
+    const h = parallelHistory(db, params.country.toUpperCase(), query.get('kind') || 'paralelo', query.get('range') || '30d');
+    if (!h) throw new HttpError(404, 'País ou tipo inválido');
+    return h;
+  });
   add('GET', '/api/news', ({ query }) => newsView(db, Object.fromEntries(query)));
   add('GET', '/api/legislation', ({ query }) => legislationView(db, Object.fromEntries(query)));
   add('GET', '/api/legislation/:id/events', ({ params }) => legislationDetail(db, decodeURIComponent(params.id)));

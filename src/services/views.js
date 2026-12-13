@@ -2,8 +2,59 @@ import { CATALOG, byCode, RATE_TYPES } from '../config/currencies.js';
 import { marketStatus, freshness, pctChange } from '../lib/fx.js';
 import { spDate, addDays, daysBetween } from '../lib/time.js';
 import { STAGES, STAGE_INDEX } from '../analysis/legislation.js';
+import { PARALLEL, parallelByCode } from '../config/parallel.js';
 
 const J = (s, d = null) => { try { return s == null ? d : JSON.parse(s); } catch { return d; } };
+
+// ---------- Mercado paralelo (referência informal) ----------
+
+const PAR_NOTE = 'Referência informal divulgada por agregadores (não oficial). Não use para fechar operação: a empresa opera por banco ou corretora autorizada. Valores em moeda local por US$ 1.';
+const PAR_STALE_H = 72;
+
+function parSide(db, cfg, kind, now) {
+  const q = db.prepare('SELECT buy, sell, source, quote_ts, fetched_at FROM parallel_quotes WHERE country = ? AND kind = ? ORDER BY quote_ts DESC LIMIT 1').get(cfg.code, kind);
+  if (!q) return { kind, label: cfg[kind].label, available: false };
+  const prev = db.prepare('SELECT sell, date FROM parallel_daily WHERE country = ? AND kind = ? AND date < ? ORDER BY date DESC LIMIT 1').get(cfg.code, kind, spDate(now));
+  const ageH = Math.max(0, Math.round((now - new Date(q.quote_ts)) / 3600e3));
+  return {
+    kind, label: cfg[kind].label, available: true, buy: q.buy, sell: q.sell, source: q.source, quoteTs: q.quote_ts, fetchedAt: q.fetched_at,
+    prevSell: prev?.sell ?? null, prevDate: prev?.date ?? null, changePct: pctChange(q.sell, prev?.sell),
+    stale: ageH > PAR_STALE_H, ageHours: ageH,
+  };
+}
+
+export function parallelView(db, now = new Date()) {
+  return {
+    note: PAR_NOTE,
+    countries: PARALLEL.map((cfg) => {
+      const oficial = parSide(db, cfg, 'oficial', now), paralelo = parSide(db, cfg, 'paralelo', now);
+      const gapPct = oficial.available && paralelo.available ? pctChange(paralelo.sell, oficial.sell) : null;
+      const prevGap = oficial.prevSell != null && paralelo.prevSell != null ? pctChange(paralelo.prevSell, oficial.prevSell) : null;
+      return { code: cfg.code, name: cfg.name, currency: cfg.currency, unit: cfg.unit, sourceName: cfg.sourceName, sourceUrl: cfg.sourceUrl, oficial, paralelo, gapPct, prevGapPct: prevGap };
+    }),
+  };
+}
+
+export const PARALLEL_RANGES = ['7d', '30d', '90d'];
+const PAR_KINDS = { oficial: 'Oficial', paralelo: 'Paralelo (informal)', brecha: 'Diferença paralelo × oficial (%)' };
+
+export function parallelHistory(db, country, kind, range, now = new Date()) {
+  const cfg = parallelByCode[country];
+  if (!cfg || !PAR_KINDS[kind]) return null;
+  const days = { '7d': 7, '30d': 30, '90d': 90 }[range] || 30;
+  const from = addDays(spDate(now), -days);
+  const rows = (k) => db.prepare('SELECT date AS t, sell AS v FROM parallel_daily WHERE country = ? AND kind = ? AND date >= ? ORDER BY date').all(country, k, from);
+  let points;
+  if (kind === 'brecha') {
+    const o = new Map(rows('oficial').map((r) => [r.t, r.v]));
+    points = rows('paralelo').filter((r) => o.has(r.t)).map((r) => ({ t: r.t, v: pctChange(r.v, o.get(r.t)) }));
+  } else points = rows(kind);
+  const vals = points.map((p) => p.v), first = points[0], last = points[points.length - 1];
+  return {
+    country, kind, label: PAR_KINDS[kind], unit: kind === 'brecha' ? '%' : cfg.unit, range, points,
+    stats: vals.length ? { min: Math.min(...vals), max: Math.max(...vals), changePct: kind === 'brecha' ? null : pctChange(last.v, first.v) } : null,
+  };
+}
 
 // ---------- Moedas ----------
 

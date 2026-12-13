@@ -10,6 +10,7 @@ import { applySettings } from '../src/services/settings.js';
 import { buildSiteData } from '../src/services/site.js';
 import { collectMarket, backfillMarket, collectPtax, pruneQuotes } from '../src/collectors/fx.js';
 import { collectNews } from '../src/collectors/news.js';
+import { collectParallel, backfillParallel, pruneParallel } from '../src/collectors/parallel.js';
 import { collectLegislation } from '../src/collectors/legislation.js';
 import { createAlert, evaluateFxRules, processEvents, evaluateDeadlines, evaluateDigests } from '../src/alerts/engine.js';
 import { flushOutbox } from '../src/alerts/channels.js';
@@ -24,6 +25,7 @@ const EVERY = 15 * 60000; // intervalo nominal do agendamento do Actions (para o
 const JOBS = [
   { name: 'fx_market', label: 'Cotações de mercado (AwesomeAPI)', everyMs: EVERY },
   { name: 'fx_ptax', label: 'PTAX (Banco Central)', everyMs: EVERY },
+  { name: 'fx_parallel', label: 'Mercado paralelo (DolarAPI)', everyMs: EVERY },
   { name: 'news', label: 'Notícias (feeds RSS/Atom)', everyMs: EVERY },
   { name: 'legislation', label: 'Legislação (API da Câmara)', everyMs: EVERY },
   { name: 'alerts', label: 'Alertas, prazos, resumos e envios', everyMs: EVERY },
@@ -57,6 +59,9 @@ if (!last || ver?.value !== BACKFILL_V || now - new Date(last.value) > 24 * 3600
 }
 await step('fx_market', async () => { const r = await collectMarket(db, now); return { ...r, alertas: evaluateFxRules(db, now) }; });
 await step('fx_ptax', () => collectPtax(db, 10, now));
+// Histórico da Argentina (blue × oficial): carrega uma vez, quando ainda há poucos dias guardados
+if (db.prepare("SELECT COUNT(*) n FROM parallel_daily WHERE country = 'AR' AND final = 1").get().n < 30) await step('parallel_backfill', () => backfillParallel(db, 120, now));
+await step('fx_parallel', () => collectParallel(db, now));
 await step('news', async () => { const r = await collectNews(db, now); return { feeds: r.feeds.map((f) => `${f.id}:${f.ok ? f.nova : 'erro'}`).join(' ') }; });
 await step('legislation', () => collectLegislation(db, now));
 await step('alerts', async () => {
@@ -65,7 +70,7 @@ await step('alerts', async () => {
   out.envio = await flushOutbox(db, now);
   return out;
 });
-pruneQuotes(db, now, 90);
+pruneQuotes(db, now, 90); pruneParallel(db, now, 90);
 db.prepare('DELETE FROM job_runs WHERE started_at < ?').run(new Date(now.getTime() - 14 * 86400e3).toISOString());
 db.prepare('DELETE FROM events WHERE processed = 1 AND created_at < ?').run(new Date(now.getTime() - 30 * 86400e3).toISOString());
 
