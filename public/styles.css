@@ -262,3 +262,20 @@ table.cmp td.cell { white-space: nowrap; }
 table.cmp td.upd .t { white-space: normal; }
 .tw, .tw table, table.t td, table.t th { overflow-wrap: normal; }
 table.t .btn { white-space: nowrap; }
+
+/* ===== Revisão: simulador por ferramentas, regras com data, estados dos dados ===== */
+td.v, th.v { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tile .seg { display: flex; width: 100%; }
+.tile .seg button { flex: 1 1 0; min-width: 0; padding: 4px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi.parcial .val { color: #ffd88a; }
+.kpi.parcial .label-kicker { color: #ffd88a; }
+.regras-lista { margin: 0 0 6px; padding-left: 1.1rem; display: grid; gap: 4px; }
+tr.melhor td { background: var(--info-bg); }
+.proposta { padding: 12px; }
+.sim-result .salvar { margin-top: 12px; }
+.sim-result .card .card { border: 0; }
+.painel-seg { margin-bottom: 14px; }
+main > .seg { margin-bottom: 14px; flex-wrap: wrap; }
+dl.meta dd { overflow-wrap: anywhere; }
+.tile .src span { overflow-wrap: anywhere; }
+@media (max-width: 860px) { .sim-result { position: static; } main > .seg { width: 100%; } main > .seg button { flex: 1 1 auto; } }
