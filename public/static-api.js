@@ -9,13 +9,10 @@ export function pctChange(cur, prev) {
   return ((cur - prev) / prev) * 100;
 }
 
-/** Mercado cambial interbancário (9h–17h em dias úteis, horário de Brasília; feriados não considerados). */
-export function marketStatusClient(now = new Date()) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now).map((x) => [x.type, x.value]));
-  const mins = +p.hour * 60 + +p.minute, weekday = !['Sat', 'Sun'].includes(p.weekday);
-  const open = weekday && mins >= 540 && mins < 1020;
-  return { open, label: open ? 'Mercado aberto' : 'Mercado fechado', reason: open ? 'Mercado interbancário brasileiro aberto (9h às 17h, dias úteis).' : weekday ? 'Fora do horário do mercado interbancário (9h às 17h).' : 'Fim de semana: mercado interbancário fechado.' };
-}
+import { marketStatus as marketStatusShared, freshness } from './freshness.js';
+
+/** Mercado cambial interbancário (9h–17h em dias úteis, horário de Brasília; feriados nacionais usuais incluídos). */
+export const marketStatusClient = (now = new Date()) => marketStatusShared(now);
 
 export function filterNews(items, q, favSet) {
   let out = items;
@@ -49,23 +46,49 @@ export function filterLegis(items, q, favSet) {
   return out;
 }
 
-/** Aplica cotações ao vivo (AwesomeAPI, consultadas pelo próprio navegador) sobre os dados gerados pelo coletor. */
+/** Recalcula idade e atualidade de cada cotação pelo HORÁRIO DA COTAÇÃO (nunca pela hora da consulta). */
+export function refreshFreshness(data, nowMs = Date.now()) {
+  const now = new Date(nowMs);
+  for (const c of data.currencies || []) {
+    if (!c.active) continue;
+    for (const t of c.types || []) {
+      if (!t.available) continue;
+      const f = freshness(t.quoteTs, t.type, now);
+      t.stale = f.stale; t.staleNote = f.note; t.ageMin = f.ageMin; t.estado = f.state;
+    }
+  }
+}
+
+/**
+ * Aplica cotações consultadas pelo navegador (AwesomeAPI) sobre os dados gerados pelo coletor.
+ * Só aceita preço estritamente mais novo que o guardado, com valor positivo e horário válido e não futuro.
+ * Compra (bid) e venda (ask) são trocadas JUNTAS: nunca se mistura ponta nova com ponta antiga.
+ * Sempre recalcula a atualidade pelo horário da cotação: resposta HTTP bem-sucedida não torna a cotação recente.
+ * Retorna quantas cotações foram atualizadas. Detalhes da consulta ficam em data.consulta.
+ */
 export function applyLive(data, live, nowMs = Date.now()) {
   let n = 0;
+  const rejeitadas = [], antigas = [];
   for (const c of data.currencies) {
     if (!c.active) continue;
     for (const t of c.types || []) {
       if (!t.available || t.type === 'ptax') continue;
-      const q = live?.[`${c.code}BRL${t.type === 'turismo' ? 'T' : ''}`];
-      const value = q ? (t.type === 'turismo' ? +q.ask : +q.bid) : NaN;
-      const ts = q ? +q.timestamp * 1000 : 0;
-      if (!Number.isFinite(value) || !ts || ts < new Date(t.quoteTs).getTime()) continue;
-      t.value = value; t.quoteTs = new Date(ts).toISOString(); t.live = true; t.source = 'AwesomeAPI (consultada agora pelo seu celular)';
+      const key = `${c.code}BRL${t.type === 'turismo' ? 'T' : ''}`;
+      const q = live?.[key];
+      if (!q) continue;
+      const bid = +q.bid, ask = +q.ask, ts = +q.timestamp * 1000;
+      const value = t.type === 'turismo' ? ask : bid;
+      if (!Number.isFinite(value) || !(value > 0) || !Number.isFinite(ts) || !(ts > 0) || ts > nowMs + 5 * 60000) { rejeitadas.push(key); continue; }
+      if (!(ts > new Date(t.quoteTs).getTime())) { antigas.push(key); continue; }
+      t.value = value;
+      t.ask = Number.isFinite(ask) && ask > 0 ? ask : null; // se a venda nova for inválida, não deixa a venda antiga ao lado da compra nova
+      t.quoteTs = new Date(ts).toISOString(); t.live = true; t.via = 'navegador';
       t.changePct = pctChange(value, t.prevClose); t.changeAbs = t.prevClose != null ? value - t.prevClose : null;
-      t.stale = false; t.staleNote = null; t.ageMin = Math.max(0, Math.round((nowMs - ts) / 60000));
       n++;
     }
   }
+  data.consulta = { em: new Date(nowMs).toISOString(), atualizadas: n, rejeitadas, semNovidade: antigas };
+  refreshFreshness(data, nowMs);
   return n;
 }
 
