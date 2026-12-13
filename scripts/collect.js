@@ -14,6 +14,7 @@ import { collectParallel, backfillParallel, pruneParallel } from '../src/collect
 import { collectLegislation } from '../src/collectors/legislation.js';
 import { createAlert, evaluateFxRules, processEvents, evaluateDeadlines, evaluateDigests } from '../src/alerts/engine.js';
 import { flushOutbox } from '../src/alerts/channels.js';
+import { evaluateSourceHealth } from '../src/alerts/health.js';
 
 const stateDir = process.env.STATE_DIR || 'state';
 const siteDir = process.env.SITE_DIR || 'site';
@@ -66,7 +67,7 @@ await step('news', async () => { const r = await collectNews(db, now); return { 
 await step('legislation', () => collectLegislation(db, now));
 await step('alerts', async () => {
   if (process.env.SEND_TEST === 'true') createAlert(db, { kind: 'resumo', dedupeKey: `teste:${now.toISOString()}`, title: 'Teste de notificação', body: 'Se você recebeu esta mensagem, o canal ntfy está funcionando.', link: '#/alertas', channels: ['inapp', 'ntfy'], now });
-  const out = { eventos: processEvents(db, now), prazos: evaluateDeadlines(db, now), resumos: evaluateDigests(db, now) };
+  const out = { eventos: processEvents(db, now), prazos: evaluateDeadlines(db, now), resumos: evaluateDigests(db, now), fontes: evaluateSourceHealth(db, JOBS, now) };
   out.envio = await flushOutbox(db, now);
   return out;
 });

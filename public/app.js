@@ -13,7 +13,7 @@ const state = { meta: null, status: null, prefs: null, fxType: {}, news: { level
 const DIR = { alta: 'Pressão de ALTA sobre o dólar', baixa: 'Pressão de BAIXA sobre o dólar', incerto: 'Efeito incerto sobre o dólar' };
 const LEVEL = { alta: 'Relevância alta', media: 'Relevância média', baixa: 'Relevância baixa' };
 const SETORES = ['Indústria', 'Comércio', 'Serviços', 'Agropecuária', 'Construção', 'Transporte e logística', 'Tecnologia', 'Saúde', 'Educação', 'Financeiro', 'Energia e combustíveis'];
-const KINDS = { cambio: 'Câmbio', noticia: 'Notícia', legislacao: 'Legislação', prazo: 'Prazo', resumo: 'Resumo' };
+const KINDS = { cambio: 'Câmbio', noticia: 'Notícia', legislacao: 'Legislação', prazo: 'Prazo', resumo: 'Resumo', fonte: 'Fonte de dados' };
 const WEEKDAYS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 
 const term = (name, label) => {

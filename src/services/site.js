@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { currenciesView, historyView, newsView, legislationView, legislationDetail, agendaView, alertsView, parallelView, parallelHistory, PARALLEL_RANGES } from './views.js';
 import { PARALLEL } from '../config/parallel.js';
+import { regrasView } from './views.js';
 import { buildMeta } from './meta.js';
 import { jobStatus } from '../scheduler.js';
 import { getPrefs } from '../db.js';
@@ -40,7 +41,7 @@ export function buildSiteData(db, dir, { jobs, channels, now = new Date() }) {
   put('agenda.json', agendaView(db, now));
   put('alerts.json', alertsView(db, {}));
   put('rules.json', {
-    rules: db.prepare('SELECT * FROM alert_rules ORDER BY id').all().map((r) => ({ id: r.id, type: r.type, name: r.name, params: JSON.parse(r.params), channels: JSON.parse(r.channels), cooldownMin: r.cooldown_min, enabled: !!r.enabled })),
+    rules: regrasView(db),
   });
   put('prefs.json', publicPrefs(getPrefs(db)));
 

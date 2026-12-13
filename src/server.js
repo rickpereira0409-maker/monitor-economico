@@ -8,7 +8,7 @@ import { config, channelAvailability } from './config.js';
 import { openDb, getPrefs, setPrefs, DEFAULT_PREFS } from './db.js';
 import { buildJobs } from './jobs.js';
 import { createScheduler, jobStatus } from './scheduler.js';
-import { currenciesView, historyView, newsView, legislationView, legislationDetail, agendaView, alertsView, parallelView, parallelHistory } from './services/views.js';
+import { currenciesView, historyView, newsView, legislationView, legislationDetail, agendaView, alertsView, parallelView, parallelHistory, regrasView } from './services/views.js';
 import { ensureDefaultRules, addRule, RULE_TYPES } from './alerts/engine.js';
 import { realSender, formatMessage } from './alerts/channels.js';
 import { byCode, CATALOG } from './config/currencies.js';
@@ -186,7 +186,7 @@ export function createApp(db, jobs) {
   add('POST', '/api/alerts/:id/read', ({ params, body }) => { db.prepare('UPDATE alerts SET read = ? WHERE id = ?').run(body.read === false ? 0 : 1, +params.id); return { ok: true }; });
 
   add('GET', '/api/rules', () => ({
-    rules: db.prepare('SELECT * FROM alert_rules ORDER BY id').all().map((r) => ({ id: r.id, type: r.type, name: r.name, params: JSON.parse(r.params), channels: JSON.parse(r.channels), cooldownMin: r.cooldown_min, enabled: !!r.enabled })),
+    rules: regrasView(db),
   }));
   add('POST', '/api/rules', ({ body }) => ({ id: addRule(db, validateRule(body)) }));
   add('PUT', '/api/rules/:id', ({ params, body }) => {

@@ -5,13 +5,14 @@ import { collectParallel, backfillParallel, pruneParallel } from './collectors/p
 import { collectLegislation } from './collectors/legislation.js';
 import { ensureDefaultRules, evaluateFxRules, processEvents, evaluateDeadlines, evaluateDigests } from './alerts/engine.js';
 import { flushOutbox } from './alerts/channels.js';
+import { evaluateSourceHealth } from './alerts/health.js';
 
 const MIN = 60000;
 
 /** Define as tarefas agendadas. Intervalos configuráveis por variável de ambiente (ver .env.example). */
 export function buildJobs(db) {
   const i = config.intervals;
-  return [
+  const jobs = [
     { name: 'fx_backfill', label: 'Histórico de câmbio (carga diária)', everyMs: 24 * 60 * MIN, startDelayMs: 0,
       run: async (now) => ({ mercado: await backfillMarket(db, 120, now), ptax: await collectPtax(db, 130, now), paralelo: await backfillParallel(db, 120, now).catch((e) => ({ erro: e.message })) }) },
     { name: 'fx_market', label: 'Cotações de mercado (AwesomeAPI)', everyMs: i.fxMarket * MIN, startDelayMs: 3000,
@@ -27,7 +28,7 @@ export function buildJobs(db) {
     { name: 'alerts', label: 'Alertas, prazos, resumos e envios', everyMs: i.alerts * MIN, startDelayMs: 40000,
       run: async (now) => {
         ensureDefaultRules(db, now);
-        const out = { eventos: processEvents(db, now), prazos: evaluateDeadlines(db, now), resumos: evaluateDigests(db, now) };
+        const out = { eventos: processEvents(db, now), prazos: evaluateDeadlines(db, now), resumos: evaluateDigests(db, now), fontes: evaluateSourceHealth(db, jobs, now) };
         out.envio = await flushOutbox(db, now);
         return out;
       } },
@@ -41,4 +42,5 @@ export function buildJobs(db) {
         };
       } },
   ];
+  return jobs;
 }

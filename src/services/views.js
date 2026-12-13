@@ -189,6 +189,15 @@ export function agendaView(db, now = new Date()) {
 
 // ---------- Alertas ----------
 
+/** Regras de alerta com o estado de cada uma: último disparo e se está armada (esperando o gatilho). */
+export function regrasView(db) {
+  const estado = Object.fromEntries(db.prepare('SELECT rule_id, armed, last_fired_at FROM rule_state').all().map((r) => [r.rule_id, r]));
+  return db.prepare('SELECT * FROM alert_rules ORDER BY id').all().map((r) => ({
+    id: r.id, type: r.type, name: r.name, params: JSON.parse(r.params), channels: JSON.parse(r.channels), cooldownMin: r.cooldown_min, enabled: !!r.enabled,
+    lastFiredAt: estado[r.id]?.last_fired_at ?? null, armed: estado[r.id] ? !!estado[r.id].armed : true,
+  }));
+}
+
 export function alertsView(db, q = {}) {
   const where = [], args = [];
   if (q.unread === '1') where.push('a.read = 0');
