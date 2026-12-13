@@ -14,11 +14,14 @@ test('simulate reproduz a confirmação real da XP (18/11/2026)', () => {
   assert.ok(r.acimaDaTaxaPct > 12 && r.acimaDaTaxaPct < 12.3);
 });
 
-test('simulate: sem gross-up o IR incide direto sobre o valor em reais; sem IR/IOF só cobra tarifa', () => {
+test('simulate: sem gross-up o IR é retido do bruto (não é somado ao desembolso); sem IR/IOF só cobra tarifa', () => {
+  // CONTRATO REVISADO (dez/2026): antes o IR sem gross-up era somado ao total (5.925), contando o imposto duas vezes.
+  // Agora o beneficiário recebe bruto − IR e o pagador desembolsa reais + IOF + tarifa.
   const r = simulate({ amount: 1000, rate: 5, iofPct: 3.5, irPct: 15, grossUp: false });
-  assert.equal(r.ir, 750); assert.equal(r.iof, 175); assert.equal(r.total, 5925);
+  assert.equal(r.ir, 750); assert.equal(r.iof, 175); assert.equal(r.total, 5175);
+  assert.equal(r.liquidoBeneficiarioReais, 4250); assert.equal(r.liquidoBeneficiarioMoeda, 850); assert.equal(r.irSuportadoPor, 'beneficiario');
   const g = simulate({ amount: 1000, rate: 5, irPct: 15, grossUp: true });
-  assert.equal(g.irBase, 5882.35); assert.equal(g.ir, 882.35);
+  assert.equal(g.irBase, 5882.35); assert.equal(g.ir, 882.35); assert.equal(g.total, 5882.35); assert.equal(g.liquidoBeneficiarioMoeda, 1000);
   const z = simulate({ amount: 100, rate: 5, fee: 25 });
   assert.equal(z.total, 525); assert.equal(z.ir, 0);
 });
