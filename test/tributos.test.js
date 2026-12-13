@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sugerirIR, calcOutros, NATUREZAS, PAISES_LISTA, STATUS, FONTES, OUTROS } from '../public/tributos.js';
+import { sugerirIR, sugerirIOF, calcOutros, NATUREZAS, NATUREZAS_RECEBIMENTO, PAISES_LISTA, STATUS, FONTES, OUTROS } from '../public/tributos.js';
 
 test('Paraguai: serviço técnico 15% observado (Rendimento); outro serviço 25% pela IN 1.455', () => {
   const t = sugerirIR('Paraguai', 'tecnico');
@@ -14,8 +14,11 @@ test('Panamá: país de tributação favorecida paga 25% em serviço; viagem 8% 
   assert.equal(sugerirIR('Panamá', 'tecnico').ir, 25);
   assert.equal(sugerirIR('Panamá', 'servico').ir, 25);
   assert.equal(sugerirIR('Panamá', 'royalties').ir, 25);
-  const v = sugerirIR('Panamá', 'viagem');
-  assert.equal(v.ir, 8); assert.equal(v.status, 'observado');
+  // CONTRATO REVISADO (dez/2026): viagem só recebe alíquota reduzida com os requisitos confirmados e na vigência da lei.
+  const v = sugerirIR('Panamá', 'viagem', '2026-11-18', { elegivel: true });
+  assert.equal(v.ir, 8); assert.equal(v.status, 'observado'); assert.equal(v.evidencias.observado[0].banco, 'XP');
+  const sem = sugerirIR('Panamá', 'viagem', '2026-11-18');
+  assert.equal(sem.ir, null); assert.equal(sem.pendente, true); assert.equal(sem.irCondicional, 8);
   assert.equal(sugerirIR('Panamá', 'tecnico').favorecida, true);
 });
 
@@ -55,8 +58,12 @@ test('Bolívia segue a regra geral; mercadoria 0% a confirmar; viagem 8% pela Le
   assert.equal(sugerirIR('Bolívia', 'servico').ir, 25);
   const m = sugerirIR('Bolívia', 'mercadoria');
   assert.equal(m.ir, 0); assert.equal(m.status, 'confirmar');
-  const v = sugerirIR('Bolívia', 'viagem');
+  const v = sugerirIR('Bolívia', 'viagem', '2026-06-01', { elegivel: true });
   assert.equal(v.ir, 8); assert.deepEqual(v.fontes, ['lei14537']);
+  assert.equal(sugerirIR('Bolívia', 'viagem', '2027-06-01', { elegivel: true }).ir, 9);
+  assert.equal(sugerirIR('Bolívia', 'viagem', '2025-06-01', { elegivel: true }).ir, 7);
+  const fora = sugerirIR('Bolívia', 'viagem', '2028-01-10', { elegivel: true });
+  assert.equal(fora.ir, null); assert.equal(fora.semRegra, true); assert.match(fora.motivo, /a 31\/12\/2027/);
 });
 
 test('entradas inválidas retornam null; toda combinação válida tem status e fontes conhecidas', () => {
@@ -66,7 +73,8 @@ test('entradas inválidas retornam null; toda combinação válida tem status e 
     const s = sugerirIR(p, n);
     assert.ok(s, `${p}/${n}`);
     assert.ok(STATUS[s.status], `${p}/${n} status`);
-    assert.ok(Number.isFinite(s.ir) && s.ir >= 0 && s.ir <= 25, `${p}/${n} ir`);
+    if (s.ir === null) assert.ok(s.pendente || s.semRegra, `${p}/${n} sem alíquota precisa explicar o motivo`);
+    else assert.ok(Number.isFinite(s.ir) && s.ir >= 0 && s.ir <= 25, `${p}/${n} ir`);
     for (const f of s.fontes) assert.ok(FONTES[f], `fonte ${f}`);
   }
 });
@@ -103,4 +111,48 @@ test('ISS não entra por padrão (não se aplica ao caso); se informado, vale s�
 
 test('alíquotas padrão dos outros tributos', () => {
   assert.equal(OUTROS.cide.pct, 10); assert.equal(OUTROS.pis.pct, 1.65); assert.equal(OUTROS.cofins.pct, 7.6); assert.equal(OUTROS.iss.pct, 0);
+});
+
+test('regras carregam data, vigência, dispositivo, condições e a separação entre observado, texto e validação', () => {
+  const t = sugerirIR('Argentina', 'tecnico', '2026-06-01');
+  assert.equal(t.vigencia.inicio, '2019-01-01'); assert.match(t.dispositivo, /art\. XII/); assert.equal(t.classificacao, 'texto_oficial');
+  assert.equal(t.validada, false); assert.equal(t.revisadoEm, '2026-11-26'); assert.ok(t.condicoes.some((c) => /transferência de tecnologia/.test(c)));
+  const antes = sugerirIR('Argentina', 'tecnico', '2018-06-01');
+  assert.equal(antes.ir, null); assert.equal(antes.semRegra, true); assert.match(antes.motivo, /2019-01-01/);
+  const p = sugerirIR('Paraguai', 'tecnico', '2026-05-19');
+  assert.equal(p.classificacao, 'exemplo_bancario'); assert.equal(p.evidencias.observado[0].banco, 'Banco Rendimento'); assert.equal(p.ir, 15);
+  assert.equal(sugerirIR('Colômbia', 'tecnico', '2026-06-01').classificacao, 'a_confirmar');
+});
+
+test('Chile: a faixa de 10% só existe a partir de 1/1/2026 (data de efeito do protocolo de 2022)', () => {
+  assert.equal(sugerirIR('Chile', 'tecnico', '2025-12-31').irMin, null);
+  assert.equal(sugerirIR('Chile', 'tecnico', '2026-01-01').irMin, 10);
+  assert.equal(sugerirIR('Chile', 'royalties', '2025-06-01').irMin, null);
+});
+
+test('viagem (Lei 14.537): pede requisitos, respeita o limite mensal e a transição de ano', () => {
+  const sem = sugerirIR('Panamá', 'viagem', '2026-12-31');
+  assert.equal(sem.pendente, true); assert.equal(sem.ir, null); assert.equal(sem.irCondicional, 8); assert.ok(sem.condicoes.some((c) => /GASTOS PESSOAIS/.test(c)));
+  assert.equal(sugerirIR('Panamá', 'viagem', '2026-12-31', { elegivel: true }).ir, 8);
+  assert.equal(sugerirIR('Panamá', 'viagem', '2027-01-01', { elegivel: true }).ir, 9, 'virada de ano');
+  const limite = sugerirIR('Panamá', 'viagem', '2026-11-18', { elegivel: true, valorMensalBRL: 25000 });
+  assert.equal(limite.pendente, true); assert.equal(limite.ir, null); assert.match(limite.motivo, /limite de R\$ 20 mil/);
+  assert.equal(sugerirIR('Panamá', 'viagem', '2026-11-18', { elegivel: true, valorMensalBRL: 20000 }).ir, 8);
+  assert.equal(sugerirIR('Panamá', 'viagem', '2022-12-31', { elegivel: true }).semRegra, true);
+});
+
+test('IOF por operação e data: 3,5% não é generalizado e cada resultado traz inciso, ato e vigência', () => {
+  const s = sugerirIOF({ modo: 'pagamento', natureza: 'tecnico', data: '2026-05-19' });
+  assert.equal(s.pct, 3.5); assert.equal(s.status, 'observado'); assert.match(s.inciso, /XXIV/); assert.match(s.ato, /12\.499\/2025/); assert.equal(s.vigencia.inicio, '2025-06-11');
+  assert.ok(s.condicoes.some((c) => /176\/2025/.test(c)), 'cita o "vide" do DL 176/2025 e da ADC 96/2025');
+  assert.equal(sugerirIOF({ modo: 'pagamento', natureza: 'mercadoria', data: '2026-05-19' }).status, 'confirmar');
+  const antes = sugerirIOF({ modo: 'pagamento', natureza: 'tecnico', data: '2025-01-10' });
+  assert.equal(antes.pct, null); assert.equal(antes.semRegra, true); assert.match(antes.motivo, /Informe o IOF da confirmação/);
+  assert.equal(sugerirIOF({ modo: 'pagamento', data: '2026-05-19' }).pct, null, 'sem natureza não sugere');
+  const exp = sugerirIOF({ modo: 'recebimento', natureza: 'exportacao', data: '2026-05-19' });
+  assert.equal(exp.pct, 0); assert.match(exp.inciso, /15-B, I/); assert.equal(exp.status, 'texto');
+  const outro = sugerirIOF({ modo: 'recebimento', natureza: 'outro', data: '2026-05-19' });
+  assert.equal(outro.pct, 0.38); assert.equal(outro.status, 'confirmar'); assert.match(outro.inciso, /XXV/);
+  assert.equal(sugerirIOF({ modo: 'recebimento', natureza: 'outro', data: '2025-01-01' }).semRegra, true);
+  assert.equal(s.validada, false); assert.ok(Object.keys(NATUREZAS_RECEBIMENTO).includes('exportacao'));
 });
