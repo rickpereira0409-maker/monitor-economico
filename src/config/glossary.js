@@ -1,6 +1,8 @@
 // Explicações em linguagem simples para termos técnicos exibidos no painel.
 export const GLOSSARY = {
   PTAX: 'Taxa de referência do dólar (e de outras moedas) calculada pelo Banco Central a partir de quatro consultas a bancos durante o dia. É usada em contratos e na apuração de tributos. Não é o preço em que você compra ou vende.',
+  'Cotação comercial': 'Cotação de mercado usada como referência em operações entre empresas e bancos (importação, exportação, pagamentos ao exterior). É diferente da cotação de turismo e da PTAX, e não é a oferta executável de um banco específico.',
+  'Cotação turismo': 'Preço cobrado de viajantes em casas de câmbio, com margem do vendedor. Não serve de referência para empresas.',
   'Dólar comercial': 'Cotação usada em operações entre empresas e bancos (importação, exportação, pagamentos ao exterior). É diferente do dólar turismo e da PTAX.',
   'Dólar turismo': 'Preço cobrado de viajantes em casas de câmbio, com margem do vendedor. Não serve de referência para empresas.',
   Copom: 'Comitê do Banco Central que define a taxa básica de juros (Selic) a cada ~45 dias.',

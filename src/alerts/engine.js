@@ -127,7 +127,7 @@ export function evaluateFxRules(db, now = new Date()) {
       const id = createAlert(db, {
         kind: 'cambio', ruleId: rule.id, dedupeKey: `pct:${rule.id}:${dir}:${Math.floor(now.getTime() / windowMs)}`, severity: 'atencao', channels: rule.channels, now,
         title: `${c.pair}: ${dir} de ${fmtPct(wc.pct)} em ${rule.params.windowMin || 60} min`,
-        body: `${typeLabel(rt)}: de ${fmtBRL(wc.from.v, code)} para ${fmtBRL(wc.to.v, code)} (${fmtSP(new Date(wc.from.t))} → ${fmtSP(new Date(wc.to.t))}, horário de Brasília). Fonte: ${latest.source}. A oscilação pode ter várias causas; este alerta não indica o motivo.`,
+        body: `${typeLabel(rt, code)}: de ${fmtBRL(wc.from.v, code)} para ${fmtBRL(wc.to.v, code)} (${fmtSP(new Date(wc.from.t))} → ${fmtSP(new Date(wc.to.t))}, horário de Brasília). Fonte: ${latest.source}. A oscilação pode ter várias causas; este alerta não indica o motivo.`,
         link: '#/moedas',
       });
       if (id) { created++; saveState(db, rule.id, true, now.toISOString(), `pct:${dir}`); }
@@ -141,7 +141,7 @@ export function evaluateFxRules(db, now = new Date()) {
     const id = createAlert(db, {
       kind: 'cambio', ruleId: rule.id, dedupeKey: `price:${rule.id}:${latest.quote_ts}`, severity: 'atencao', channels: rule.channels, now,
       title: `${c.pair} ${above ? 'acima' : 'abaixo'} de ${fmtBRL(rule.params.value, code)}`,
-      body: `${typeLabel(rt)}: ${fmtBRL(latest.value, code)} em ${fmtSP(new Date(latest.quote_ts))} (horário de Brasília). Fonte: ${latest.source}.`,
+      body: `${typeLabel(rt, code)}: ${fmtBRL(latest.value, code)} em ${fmtSP(new Date(latest.quote_ts))} (horário de Brasília). Fonte: ${latest.source}.`,
       link: '#/moedas',
     });
     if (id) { created++; saveState(db, rule.id, false, now.toISOString(), `price:${latest.quote_ts}`); }

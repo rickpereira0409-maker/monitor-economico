@@ -133,12 +133,12 @@ function fxCard(c, onChange) {
     sparkline(cur.spark),
     cur.stale ? banner('warn', cur.staleNote) : null,
     h('dl', { class: 'meta' },
-      h('dt', null, 'Tipo'), h('dd', null, cur.type === 'ptax' ? term('PTAX', cur.label) : cur.type === 'comercial' ? term('Dólar comercial', cur.label) : term('Dólar turismo', cur.label)),
+      h('dt', null, 'Tipo'), h('dd', null, cur.type === 'ptax' ? term('PTAX', cur.label) : cur.type === 'comercial' ? term('Cotação comercial', cur.label) : term('Cotação turismo', cur.label)),
       h('dt', null, 'Fonte'), h('dd', null, cur.source),
       h('dt', null, 'Cotação de'), h('dd', null, `${fmtDT(cur.quoteTs)} (Brasília) · ${ago(cur.quoteTs)}`),
       cur.boletim ? [h('dt', null, 'Boletim'), h('dd', null, cur.boletim)] : null,
       cur.ask && cur.type === 'comercial' ? [h('dt', null, 'Venda (ask)'), h('dd', null, `R$ ${fmtNum(cur.ask, c.decimals)}`)] : null),
-    !c.hasPtax ? h('p', { class: 'muted small' }, `Sem PTAX: o Banco Central não publica taxa de referência para ${c.code}. Só há cotação de mercado.`) : null,
+    !c.hasPtax ? h('p', { class: 'muted small' }, `Sem PTAX neste app. ${c.ptaxNota || 'O Banco Central não publica PTAX para essa moeda no endpoint usado.'}`) : null,
     h('details', { class: 'explain' }, h('summary', null, 'O que é este tipo de cotação?'), h('p', { class: 'small' }, cur.desc)),
     h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => openHistory(c, cur.type) }, 'Histórico e gráfico')));
   return card;
@@ -158,7 +158,7 @@ function fxTile(c, onChange) {
       : h('div', null, h('span', { class: `delta ${up ? 'up' : 'down'}` }, `${up ? '▲' : cur.changePct < 0 ? '▼' : '•'} ${fmtPct(cur.changePct)}`), h('span', { class: 'muted small' }, ` sobre ${fmtDay(cur.prevDate)}`)),
     sparkline(cur.spark),
     cur.stale ? banner('warn', cur.staleNote) : null,
-    h('div', { class: 'src' }, h('strong', null, cur.type === 'ptax' ? term('PTAX', cur.label) : cur.type === 'comercial' ? term('Dólar comercial', cur.label) : term('Dólar turismo', cur.label)),
+    h('div', { class: 'src' }, h('strong', null, cur.type === 'ptax' ? term('PTAX', cur.label) : cur.type === 'comercial' ? term('Cotação comercial', cur.label) : term('Cotação turismo', cur.label)),
       h('span', null, `Fonte: ${cur.source}`), h('span', null, `${fmtDT(cur.quoteTs)} (Brasília) · ${ago(cur.quoteTs)}`),
       cur.boletim ? h('span', null, `Boletim: ${cur.boletim}`) : null),
     h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => openHistory(c, cur.type) }, 'Histórico e gráfico')));
@@ -168,7 +168,7 @@ function fxTable(act) {
   const cols = [['ptax', 'PTAX', 'Banco Central do Brasil · referência oficial'], ['comercial', 'Comercial', 'Mercado entre empresas e bancos · AwesomeAPI'], ['turismo', 'Turismo', 'Venda ao viajante, com spread · AwesomeAPI']];
   const cell = (c, k) => {
     const t = (c.types || []).find((x) => x.type === k && x.available);
-    if (!t) return h('td', { class: 'na' }, k === 'ptax' && !c.hasPtax ? 'Sem PTAX do Banco Central' : 'Não disponível');
+    if (!t) return h('td', { class: 'na' }, k === 'ptax' && !c.hasPtax ? 'Sem PTAX neste app' : 'Não disponível');
     return h('td', { class: 'cell' }, h('span', { class: 'v' }, `R$ ${fmtNum(t.value, c.decimals)}`),
       h('span', { class: 't' }, `${t.changePct == null ? 'sem variação' : fmtPct(t.changePct)} · ${fmtDT(t.quoteTs)}`), t.stale ? chip('Desatualizada', 'warn') : null);
   };
@@ -254,7 +254,7 @@ async function viewMoedas(main) {
   }
   fill(main, 
     h('h1', null, 'Moedas'),
-    h('p', { class: 'lead' }, 'Cotações frente ao real. Os indicadores mostram um tipo de cotação por vez e a tabela compara os três lado a lado; ', term('PTAX'), ', ', term('Dólar comercial', 'comercial'), ' e ', term('Dólar turismo', 'turismo'), ' são valores diferentes e nunca são misturados. Os dados não são em tempo real: a coleta acontece a cada poucos minutos.'),
+    h('p', { class: 'lead' }, 'Cotações frente ao real. Os indicadores mostram um tipo de cotação por vez e a tabela compara os três lado a lado; ', term('PTAX'), ', ', term('Cotação comercial', 'comercial'), ' e ', term('Cotação turismo', 'turismo'), ' são valores diferentes e nunca são misturados. Os dados não são em tempo real: a coleta acontece a cada poucos minutos.'),
     h('div', { class: 'row' }, chip(data.market.label, data.market.open ? 'ok' : ''), h('span', { class: 'muted small' }, data.market.reason)),
     liveNote,
     h('h2', null, 'Principais indicadores'), tiles,

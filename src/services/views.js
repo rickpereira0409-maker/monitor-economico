@@ -1,4 +1,4 @@
-import { CATALOG, byCode, RATE_TYPES } from '../config/currencies.js';
+import { CATALOG, byCode, RATE_TYPES, rateLabel, NOTA_BCB_TABELA } from '../config/currencies.js';
 import { marketStatus, freshness, pctChange } from '../lib/fx.js';
 import { spDate, addDays, daysBetween } from '../lib/time.js';
 import { STAGES, STAGE_INDEX } from '../analysis/legislation.js';
@@ -66,7 +66,7 @@ function typeView(db, code, type, now) {
   const f = freshness(q.quote_ts, type, now);
   const spark = db.prepare('SELECT date, close FROM fx_daily WHERE code = ? AND rate_type = ? ORDER BY date DESC LIMIT 30').all(code, type).reverse();
   return {
-    type, label: RATE_TYPES[type].label, short: RATE_TYPES[type].short, desc: RATE_TYPES[type].desc, available: true,
+    type, label: rateLabel(code, type), short: RATE_TYPES[type].short, desc: RATE_TYPES[type].desc, available: true,
     value: q.value, ask: q.ask, boletim: q.label, source: q.source, quoteTs: q.quote_ts, fetchedAt: q.fetched_at,
     prevClose: prev?.close ?? null, prevDate: prev?.date ?? null,
     changePct: pctChange(q.value, prev?.close), changeAbs: prev ? q.value - prev.close : null,
@@ -83,7 +83,7 @@ export function currenciesView(db, now = new Date()) {
     market: marketStatus(now),
     currencies: CATALOG.map((c) => {
       const s = state[c.code] || {};
-      const base = { code: c.code, name: c.name, pair: c.pair, decimals: c.decimals, active: !!s.active, core: !!s.core, favorite: fav.has(c.code), hasPtax: c.ptax, hasTourism: !!c.tourism };
+      const base = { code: c.code, name: c.name, pair: c.pair, decimals: c.decimals, active: !!s.active, core: !!s.core, favorite: fav.has(c.code), hasPtax: c.ptax, hasTourism: !!c.tourism, ptaxNota: c.ptaxNota === 'BCB_TABELA' ? NOTA_BCB_TABELA : null };
       if (!s.active) return base;
       const types = ['ptax', 'comercial', 'turismo']
         .filter((t) => (t === 'ptax' ? c.ptax : t === 'turismo' ? c.tourism : true))
@@ -110,7 +110,7 @@ export function historyView(db, code, type, range, now = new Date()) {
   const vals = points.map((p) => p.v);
   const first = points[0], last = points[points.length - 1];
   return {
-    code, type, range, label: RATE_TYPES[type].label, granularity: range === '1d' ? 'intradiário (cotações coletadas pelo sistema)' : 'fechamento diário',
+    code, type, range, label: rateLabel(code, type), granularity: range === '1d' ? 'intradiário (cotações coletadas pelo sistema)' : 'fechamento diário',
     points,
     stats: points.length ? { min: Math.min(...vals), max: Math.max(...vals), changePct: pctChange(last.v, first.v), from: first.t, to: last.t } : null,
   };
