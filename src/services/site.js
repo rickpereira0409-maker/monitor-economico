@@ -8,6 +8,15 @@ import { getPrefs } from '../db.js';
 import { byCode } from '../config/currencies.js';
 import { spDate } from '../lib/time.js';
 
+/** Preferências SEM dados de contato ou credenciais: o site publicado é público (GitHub Pages). Só sobra o que o painel precisa mostrar. */
+const SENSIVEL = /^(to|chatid|token|secret|password|senha|apikey|api_key|key|topic|topico|server|servidor|url|telefone|phone)$/i;
+const EMAIL_CHAVE = /^e-?mail$/i; // o objeto de canal "email" fica (só com enabled); um e-mail em texto some
+export function publicPrefs(p) {
+  if (Array.isArray(p)) return p.map(publicPrefs);
+  if (p && typeof p === 'object') return Object.fromEntries(Object.entries(p).filter(([k, v]) => !SENSIVEL.test(k) && !(EMAIL_CHAVE.test(k) && typeof v === 'string')).map(([k, v]) => [k, publicPrefs(v)]));
+  return p;
+}
+
 export const HISTORY_RANGES = ['1d', '7d', '30d', '90d', '365d'];
 const safe = (s) => String(s).replace(/[^A-Za-z0-9_-]/g, '-');
 
@@ -33,7 +42,7 @@ export function buildSiteData(db, dir, { jobs, channels, now = new Date() }) {
   put('rules.json', {
     rules: db.prepare('SELECT * FROM alert_rules ORDER BY id').all().map((r) => ({ id: r.id, type: r.type, name: r.name, params: JSON.parse(r.params), channels: JSON.parse(r.channels), cooldownMin: r.cooldown_min, enabled: !!r.enabled })),
   });
-  put('prefs.json', getPrefs(db));
+  put('prefs.json', publicPrefs(getPrefs(db)));
 
   let files = 0;
   for (const c of cur.currencies.filter((x) => x.active)) {
