@@ -1,6 +1,7 @@
 import { fill, h, s, ext, api, initMode, fmtNum, fmtPct, fmtDT, fmtD, fmtDay, ago, sparkline, lineChart } from './lib.js';
 import { applyLive, livePairs, refreshFreshness, marketStatusClient } from './static-api.js';
 import { criarRegra, validarRegra, avaliarTodas, regraParaSettings, DIRECOES } from './alertas-taxa.js';
+import { feriadosNacionais, motivoNaoUtil } from './calendario.js';
 import { PAISES_LISTA, NATUREZAS, STATUS, FONTES, OUTROS, EXPORTACAO, IBS_CBS, sugerirIR, sugerirIOF } from './tributos.js';
 import { viewSimulador as montarSimulador } from './simulador.js';
 
@@ -779,7 +780,26 @@ function viewTributos(main) {
 
 // =============== Roteamento ===============
 const viewSimulador = (main) => montarSimulador(main, { banner, chip, loading, errBox });
-const VIEWS = { moedas: viewMoedas, noticias: viewNoticias, legislacao: viewLegislacao, agenda: viewAgenda, simulador: viewSimulador, tributos: viewTributos, alertas: viewAlertas, favoritos: viewFavoritos, config: viewConfig };
+/** Saúde das fontes de dados e calendário de dias sem publicação (separado do cadastro de alíquotas e das operações). */
+function saudeFontes() {
+  const jobs = state.status?.jobs || [];
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const ano = +hoje.slice(0, 4);
+  const lista = [...feriadosNacionais(ano), ...feriadosNacionais(ano + 1)].filter((x) => x.data >= hoje).slice(0, 8);
+  const situacao = (j) => (j.consecutiveFailures >= 3 ? chip('Falhando', 'bad') : j.consecutiveFailures > 0 ? chip('Falha recente', 'warn') : j.stale ? chip('Atrasada', 'warn') : chip('Em dia', 'ok'));
+  return [
+    h('h2', null, 'Saúde das fontes de dados'),
+    h('div', { class: 'card flush tw' }, h('table', { class: 't' }, h('thead', null, h('tr', null, ['Fonte', 'Situação', 'Última coleta bem-sucedida', 'Falhas seguidas', 'Último erro'].map((x) => h('th', null, x)))),
+      h('tbody', null, jobs.length ? jobs.map((j) => h('tr', null, h('td', null, j.label), h('td', null, situacao(j)), h('td', null, j.lastOkAt ? `${fmtDT(j.lastOkAt)} · ${ago(j.lastOkAt)}` : 'nunca'), h('td', { class: 'v' }, String(j.consecutiveFailures)), h('td', null, j.lastError || '—'))) : [h('tr', null, h('td', { colspan: 5 }, h('span', { class: 'muted' }, 'Sem informação das coletas ainda.')))]))),
+    h('p', { class: 'small muted' }, 'Falha persistente (3 coletas seguidas) gera UM aviso e outro quando a fonte volta: não há aviso a cada coleta. Fim de semana e feriado não são falha: o câmbio fica no último fechamento.'),
+    h('h2', null, 'Dias sem publicação de câmbio'),
+    h('div', { class: 'card stack small' }, h('p', null, motivoNaoUtil(hoje) ? `Hoje (${fmtDay(hoje)}): ${motivoNaoUtil(hoje)}. Não há PTAX nem mercado interbancário.` : `Hoje (${fmtDay(hoje)}) é dia útil.`),
+      h('ul', null, lista.map((x) => h('li', null, `${fmtDay(x.data)}: ${x.nome}${x.tipo === 'ponto_facultativo' ? ' (ponto facultativo, sem expediente bancário)' : ''}`))),
+      h('p', { class: 'muted' }, 'Lista dos feriados nacionais usuais. NÃO é o calendário oficial: o calendário bancário do BCB/Febraban pode divergir (feriados estaduais e municipais, decisões pontuais). A faixa de 9h às 17h do mercado é uma aproximação, não um horário oficial.')),
+  ];
+}
+const viewConfigComSaude = async (main) => { await viewConfig(main); main.append(...saudeFontes()); };
+const VIEWS = { moedas: viewMoedas, noticias: viewNoticias, legislacao: viewLegislacao, agenda: viewAgenda, simulador: viewSimulador, tributos: viewTributos, alertas: viewAlertas, favoritos: viewFavoritos, config: viewConfigComSaude };
 
 async function route() {
   const id = (location.hash.replace(/^#\//, '') || 'moedas').split('?')[0];

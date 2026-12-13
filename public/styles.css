@@ -260,7 +260,8 @@ nav.bottom, .sheet, .sheet-bg { display: none; }
 table.cmp td.pairc { white-space: nowrap; }
 table.cmp td.cell { white-space: nowrap; }
 table.cmp td.upd .t { white-space: normal; }
-.tw, .tw table, table.t td, table.t th { overflow-wrap: normal; }
+.tw, .tw table, .tw table td, .tw table th { overflow-wrap: normal; }
+.card > table.t td, .card > table.t th { overflow-wrap: anywhere; }
 table.t .btn { white-space: nowrap; }
 
 /* ===== Revisão: simulador por ferramentas, regras com data, estados dos dados ===== */
@@ -279,3 +280,7 @@ main > .seg { margin-bottom: 14px; flex-wrap: wrap; }
 dl.meta dd { overflow-wrap: anywhere; }
 .tile .src span { overflow-wrap: anywhere; }
 @media (max-width: 860px) { .sim-result { position: static; } main > .seg { width: 100%; } main > .seg button { flex: 1 1 auto; } }
+
+.field-regra { display: grid; gap: 6px; flex: 1 1 240px; max-width: 340px; align-content: start; }
+.field-regra label.field { max-width: none; }
+.sim-result > .card.salvar { padding: 14px 16px; overflow: visible; border-color: var(--line); }
