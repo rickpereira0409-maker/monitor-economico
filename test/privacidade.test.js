@@ -9,7 +9,7 @@ import { buildSiteData, publicPrefs } from '../src/services/site.js';
 import { createAlert } from '../src/alerts/engine.js';
 
 const NOW = new Date('2026-12-13T15:00:00Z');
-const SEGREDOS = ['financeiro@lake.com.br', '987654321', 'topico-secreto-ntfy', 'SENHA-DO-SMTP', 'bot123:ABC-token'];
+const SEGREDOS = ['financeiro@empresa.example', '987654321', 'topico-secreto-ntfy', 'SENHA-DO-SMTP', 'bot123:ABC-token'];
 
 function todos(dir) {
   const out = [];
