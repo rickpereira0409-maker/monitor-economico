@@ -1,4 +1,6 @@
-# Monitor Econômico e Tributário
+# RP Intercontinental
+
+_Câmbio e operações internacionais._ (Nome anterior: Monitor Econômico e Tributário. O repositório e o endereço do GitHub Pages continuam `monitor-economico`, e as chaves de armazenamento do navegador não mudaram, para preservar a instalação e os dados existentes.)
 
 Painel em português para empresas brasileiras: câmbio (PTAX, comercial, turismo), notícias que podem influenciar o dólar, reforma tributária e legislação, agenda de prazos e central de alertas (painel, e-mail e Telegram).
 

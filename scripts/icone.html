@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Gerador do ícone RP Intercontinental</title>
+<!-- Abra com #t=512&m=any  ou  #t=512&m=maskable  e capture a tela no tamanho t x t (fundo transparente).
+     "any": quadrado de cantos arredondados. "maskable": sangria total, com o monograma dentro da zona segura (círculo de 80%). -->
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; }
+  #i { display: grid; place-items: center; background: #102a43; color: #e8eef5; font-family: "Segoe UI", system-ui, sans-serif; font-weight: 700; position: relative; overflow: hidden; }
+  #i span { display: block; line-height: 1; letter-spacing: .02em; }
+  #i i { position: absolute; background: #8bb5ff; border-radius: 99px; }
+</style>
+<div id="i"><span>RP</span><i></i></div>
+<script>
+  const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+  const t = +q.t || 512, m = q.m || 'any', el = document.getElementById('i');
+  el.style.width = el.style.height = t + 'px';
+  el.style.borderRadius = m === 'any' ? Math.round(t * 0.22) + 'px' : '0';
+  const fs = m === 'any' ? t * 0.42 : t * 0.34;           // maskable: letras menores, dentro da zona segura
+  el.firstElementChild.style.fontSize = fs + 'px';
+  el.firstElementChild.style.transform = 'translateY(-' + Math.round(t * 0.025) + 'px)';
+  const b = el.lastElementChild;
+  b.style.width = Math.round(fs * 0.62) + 'px'; b.style.height = Math.max(2, Math.round(t * 0.022)) + 'px';
+  b.style.left = '50%'; b.style.marginLeft = -Math.round(fs * 0.31) + 'px'; b.style.top = Math.round(t / 2 + fs * 0.46) + 'px';
+</script>

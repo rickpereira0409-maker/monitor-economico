@@ -82,6 +82,6 @@ test('sw: não guarda resposta grande demais, exceto o leitor de PDF; não inter
 
 test('sw: a lista do shell inclui os módulos novos e a versão do cache mudou', () => {
   const src = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
-  for (const m of ['freshness.js', 'calendario.js', 'operacoes.js', 'comparador.js', 'simulador.js']) assert.ok(src.includes(`'${m}'`), m);
-  assert.match(src, /monitor-v6/);
+  for (const m of ['freshness.js', 'calendario.js', 'operacoes.js', 'comparador.js', 'simulador.js', 'gestao.js', 'inicio.js', 'compromissos.js', 'dinheiro.js']) assert.ok(src.includes(`'${m}'`), m);
+  assert.match(src, /monitor-v7/);
 });

@@ -3,8 +3,8 @@
 // - Se a rede falhar: navegação recebe o index.html; os demais recursos (JSON, JS, módulos PDF) recebem a cópia guardada
 //   do PRÓPRIO recurso, marcada com X-RP-Offline e a data em que foi guardada, ou erro 503. Nunca devolvemos HTML no lugar de JSON.
 // - O cache tem limite de entradas e não guarda respostas grandes demais (exceto o leitor de PDF, usado offline).
-const CACHE = 'monitor-v6';
-const SHELL = ['./', 'index.html', 'app.js', 'simulador.js', 'lib.js', 'static-api.js', 'calc.js', 'invoice.js', 'pdf-text.js', 'tributos.js', 'freshness.js', 'calendario.js', 'operacoes.js', 'comparador.js', 'alertas-taxa.js', 'styles.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'monitor-v7';
+const SHELL = ['./', 'index.html', 'app.js', 'simulador.js', 'lib.js', 'static-api.js', 'calc.js', 'invoice.js', 'pdf-text.js', 'tributos.js', 'freshness.js', 'calendario.js', 'operacoes.js', 'comparador.js', 'alertas-taxa.js', 'dinheiro.js', 'calc-extra.js', 'compromissos.js', 'resumo.js', 'ui.js', 'gestao.js', 'inicio.js', 'styles.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'mode.json'];
 const MAX_ENTRADAS = 400;
 const MAX_BYTES = 3 * 1024 * 1024;
 const PERMITIDOS_GRANDES = /\/vendor\/pdfjs\//; // ~1,7 MB: só entram no cache quando o usuário usa o leitor de PDF

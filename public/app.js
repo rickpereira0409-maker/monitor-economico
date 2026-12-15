@@ -1,9 +1,12 @@
-import { fill, h, s, ext, api, initMode, fmtNum, fmtPct, fmtDT, fmtD, fmtDay, ago, sparkline, lineChart } from './lib.js';
+import { fill, h, s, ext, api, initMode, fmtNum, fmtPct, fmtDT, fmtD, fmtDay, ago, sparkline, lineChart, getOffline } from './lib.js';
 import { applyLive, livePairs, refreshFreshness, marketStatusClient } from './static-api.js';
 import { criarRegra, validarRegra, avaliarTodas, regraParaSettings, DIRECOES } from './alertas-taxa.js';
 import { feriadosNacionais, motivoNaoUtil } from './calendario.js';
 import { PAISES_LISTA, NATUREZAS, STATUS, FONTES, OUTROS, EXPORTACAO, IBS_CBS, sugerirIR, sugerirIOF } from './tributos.js';
 import { viewSimulador as montarSimulador } from './simulador.js';
+import { viewOperacoes as montarOperacoes, viewExposicao as montarExposicao, viewModelos as montarModelos } from './gestao.js';
+import { viewInicio as montarInicio } from './inicio.js';
+import { toast } from './ui.js';
 
 const CH_LABEL = { inapp: 'No painel', email: 'E-mail', telegram: 'Telegram', ntfy: 'Celular (ntfy)' };
 
@@ -36,65 +39,94 @@ function favBtn(kind, ref, initial) {
 }
 
 // =============== Estrutura ===============
-const ROUTES = [
-  ['moedas', 'Moedas'], ['noticias', 'Notícias'], ['legislacao', 'Reforma e legislação'], ['agenda', 'Agenda e prazos'], ['simulador', 'Simulador de remessa'], ['tributos', 'Tributos por país'],
-  ['alertas', 'Alertas'], ['favoritos', 'Favoritos'], ['config', 'Configurações'],
-];
+const AREAS = {
+  inicio: { rotulo: 'Início', icone: 'inicio', cor: 'mercado', subs: [] },
+  mercado: { rotulo: 'Mercado', icone: 'moedas', cor: 'mercado', subs: [['cotacoes', 'Cotações'], ['noticias', 'Notícias']] },
+  operacoes: { rotulo: 'Operações', icone: 'simulador', cor: 'operacoes', subs: [['simulador', 'Simulador'], ['lista', 'Minhas operações'], ['exposicao', 'Exposição'], ['modelos', 'Modelos']] },
+  tributos: { rotulo: 'Tributos', icone: 'tributos', cor: 'tributos', subs: [['paises', 'Por país'], ['legislacao', 'Legislação'], ['agenda', 'Agenda e prazos']] },
+  mais: { rotulo: 'Mais', icone: 'config', cor: 'config', subs: [['alertas', 'Alertas'], ['favoritos', 'Favoritos'], ['config', 'Configurações']] },
+};
+const PADRAO = { mercado: 'cotacoes', operacoes: 'simulador', tributos: 'paises', mais: 'alertas' };
+// Endereços antigos continuam valendo (links de alertas, favoritos salvos, atalhos instalados).
+const ALIAS = { moedas: 'mercado/cotacoes', noticias: 'mercado/noticias', legislacao: 'tributos/legislacao', agenda: 'tributos/agenda', simulador: 'operacoes/simulador', alertas: 'mais/alertas', favoritos: 'mais/favoritos', config: 'mais/config', tributos: 'tributos/paises' };
+
+function resolverRota(hash) {
+  let p = String(hash || '').replace(/^#\/?/, '').split('?')[0].replace(/\/$/, '');
+  if (!p) p = 'inicio';
+  if (ALIAS[p]) p = ALIAS[p];
+  let [a, b] = p.split('/');
+  let nova = false;
+  if (p === 'operacoes/nova') { a = 'operacoes'; b = 'lista'; nova = true; }
+  if (!AREAS[a]) { a = 'inicio'; b = ''; }
+  if (a !== 'inicio' && !AREAS[a].subs.some(([k]) => k === b)) b = PADRAO[a];
+  const cor = b === 'agenda' ? 'agenda' : AREAS[a].cor;
+  return { area: a, sub: b || '', chave: b ? `${a}/${b}` : a, cor, nova };
+}
+const subRotulo = (a, b) => (AREAS[a].subs.find(([k]) => k === b) || [])[1] || '';
 
 const ICONS = {
+  inicio: ['M4 11l8-7 8 7', 'M6 10v10h12V10', 'M10 20v-5h4v5'],
   moedas: ['M3 17l6-6 4 4 8-8', 'M15 7h6v6'],
   noticias: ['M4 5h13v14H6a2 2 0 0 1-2-2V5z', 'M17 9h3v8a2 2 0 0 1-2 2', 'M8 9h6M8 13h6'],
-  legislacao: ['M12 3l9 5H3l9-5z', 'M5 10v8M10 10v8M14 10v8M19 10v8', 'M3 20h18'],
+  tributos: ['M12 3l9 5H3l9-5z', 'M5 10v8M10 10v8M14 10v8M19 10v8', 'M3 20h18'],
   agenda: ['M4 6h16v14H4z', 'M4 10h16M9 3v4M15 3v4'],
   simulador: ['M6 3h12v18H6z', 'M9 7h6', 'M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01'],
-  tributos: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M3 12h18', 'M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'],
   alertas: ['M6 16v-5a6 6 0 0 1 12 0v5l2 2H4l2-2z', 'M10 21h4'],
   favoritos: ['M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z'],
   config: ['M4 7h10M18 7h2M4 17h2M10 17h10', 'M14 5v4M6 15v4'],
+  menu: ['M4 6h16M4 12h16M4 18h16'],
+  mais: ['M5 12h.01M12 12h.01M19 12h.01'],
 };
 const icon = (name) => s('svg', { class: 'ico', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, ...ICONS[name].map((d) => s('path', { d })));
-const GROUPS = [['Mercado', ['moedas', 'noticias']], ['Tributos e legislação', ['legislacao', 'agenda', 'simulador', 'tributos']], ['Sistema', ['alertas', 'favoritos', 'config']]];
 const loading = (text = 'Carregando…') => h('div', { class: 'state', role: 'status' }, h('span', { class: 'spin', 'aria-hidden': 'true' }), text);
 
-const MAIN3 = ['moedas', 'simulador', 'alertas'];
-const MORE = ['noticias', 'legislacao', 'agenda', 'tributos', 'favoritos', 'config'];
-const brandText = () => ['RP ', h('b', null, 'CÂMBIOS')];
+const UI_KEY = 'rp.ui.v1';
+const lerUI = () => { try { return JSON.parse(localStorage.getItem(UI_KEY) || '{}') || {}; } catch { return {}; } };
+const gravarUI = (patch) => { try { localStorage.setItem(UI_KEY, JSON.stringify({ ...lerUI(), ...patch })); } catch { /* sem armazenamento: a preferência vale só nesta sessão */ } };
 
-function setSheet(open) {
-  const sh = document.getElementById('sheet'), bg = document.getElementById('sheetbg');
+function setSheet(open, devolverFoco = false) {
+  const sh = document.getElementById('sheet'), bg = document.getElementById('sheetbg'), mais = document.getElementById('mais');
   if (!sh || !bg) return;
   sh.hidden = !open; bg.hidden = !open;
-  document.getElementById('mais')?.setAttribute('aria-expanded', String(open));
-  if (open) sh.querySelector('a')?.focus();
+  mais?.setAttribute('aria-expanded', String(open));
+  if (open) sh.querySelector('a')?.focus(); else if (devolverFoco) mais?.focus();
 }
 
 function renderShell() {
-  const label = Object.fromEntries(ROUTES);
-  const bottom = (id) => h('a', { href: `#/${id}`, id: `btab-${id}` }, icon(id), id === 'simulador' ? 'Simulador' : label[id], id === 'alertas' ? h('span', { class: 'count unread-c', hidden: true }) : null);
-  app.replaceChildren(
-    h('div', { class: 'layout' },
-      h('aside', { class: 'side' },
-        h('div', { class: 'brand' }, h('span', { class: 'wordmark', role: 'img', 'aria-label': 'RP CÂMBIOS' }, ...brandText()), h('small', null, 'Câmbio e tributos')),
-        h('nav', { class: 'tabs', 'aria-label': 'Seções' }, GROUPS.flatMap(([g, ids]) => [h('div', { class: 'grp' }, g), ...ids.map((id) => h('a', { href: `#/${id}`, id: `tab-${id}` }, icon(id), label[id], id === 'alertas' ? h('span', { class: 'count unread-c', hidden: true }) : null))])),
-        h('div', { class: 'side-foot' }, h('span', null, 'Lucro Real · dados públicos'),
-          state.status?.authRequired ? h('button', { class: 'btn small', type: 'button', onclick: async () => { await api('/logout', { method: 'POST' }).catch(() => {}); location.reload(); } }, 'Sair') : null)),
-      h('div', { class: 'content' },
-        h('header', { class: 'pagebar' },
-          h('span', { class: 'mbrand' }, ...brandText()),
-          h('div', { class: 'crumb' }, 'RP CÂMBIOS / ', h('b', { id: 'pagetitle' })),
-          h('div', { class: 'tools' }, h('span', { id: 'marketchip' }), h('span', { id: 'updated' }), h('button', { class: 'btn small', type: 'button', id: 'refresh', onclick: async () => { await refreshStatus(); await route(); } }, 'Atualizar'))),
-        h('div', { class: 'shell' }, h('div', { id: 'notices' }), h('main', { id: 'main', tabindex: -1 })))),
-    h('nav', { class: 'bottom', 'aria-label': 'Navegação principal' }, bottom('moedas'), bottom('simulador'), bottom('alertas'),
-      h('button', { type: 'button', id: 'mais', 'aria-expanded': 'false', 'aria-controls': 'sheet', onclick: () => setSheet(document.getElementById('sheet').hidden) }, icon('config'), 'Mais')),
-    h('div', { class: 'sheet-bg', id: 'sheetbg', hidden: true, onclick: () => setSheet(false) }),
-    h('div', { class: 'sheet', id: 'sheet', hidden: true, role: 'dialog', 'aria-label': 'Mais telas' }, h('h2', null, 'Mais telas'), ...MORE.map((id) => h('a', { href: `#/${id}`, id: `sheet-${id}` }, icon(id), label[id]))));
-  if (!renderShell.keys) { renderShell.keys = true; document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setSheet(false); }); }
+  const ui = lerUI();
+  const mono = h('span', { class: 'mono', 'aria-hidden': 'true' }, 'RP');
+  const itemSide = (area, sub, rot, ic) => h('a', { href: sub ? `#/${area}/${sub}` : `#/${area}`, 'data-nav': area, 'data-area': area, ...(sub ? { 'data-sub': sub } : {}), title: rot }, icon(ic), h('span', { class: 'rot' }, rot), area === 'mais' && sub === 'alertas' ? h('span', { class: 'count unread-c', hidden: true }) : null);
+  const bottom = (area, rot, ic) => h('a', { href: `#/${area}`, 'data-nav': area, 'data-area': area }, icon(ic), rot, null);
+  const layout = h('div', { class: `layout${ui.recolhido ? ' recolhido' : ''}` },
+    h('aside', { class: 'side' },
+      h('div', { class: 'brand' }, mono, h('div', { class: 'nome' }, h('span', { class: 'wordmark' }, 'RP Intercontinental'), h('small', null, 'Câmbio e operações internacionais'))),
+      h('nav', { class: 'tabs', 'aria-label': 'Áreas' },
+        itemSide('inicio', '', 'Início', 'inicio'), itemSide('mercado', '', 'Mercado', 'moedas'), itemSide('operacoes', '', 'Operações', 'simulador'), itemSide('tributos', '', 'Tributos', 'tributos'),
+        h('div', { class: 'nav-sep' }), itemSide('mais', 'alertas', 'Alertas', 'alertas'), itemSide('mais', 'favoritos', 'Favoritos', 'favoritos'), itemSide('mais', 'config', 'Configurações', 'config')),
+      h('div', { class: 'side-foot' }, h('span', null, 'Lucro Real · dados públicos'),
+        state.status?.authRequired ? h('button', { class: 'btn small', type: 'button', onclick: async () => { await api('/logout', { method: 'POST' }).catch(() => {}); location.reload(); } }, 'Sair') : null)),
+    h('div', { class: 'content' },
+      h('header', { class: 'pagebar' },
+        h('button', { class: 'icon-btn so-desk', type: 'button', id: 'recolher', 'aria-label': 'Recolher ou expandir o menu', 'aria-pressed': String(!!ui.recolhido), onclick: (e) => { const l = document.querySelector('.layout'); const r = l.classList.toggle('recolhido'); e.currentTarget.setAttribute('aria-pressed', String(r)); gravarUI({ recolhido: r }); } }, icon('menu')),
+        h('span', { class: 'mbrand' }, h('span', { class: 'mono', 'aria-hidden': 'true' }, 'RP'), 'RP Intercontinental'),
+        h('div', { class: 'crumb' }, 'RP Intercontinental / ', h('b', { id: 'pagetitle' })),
+        h('div', { class: 'tools' }, h('span', { id: 'marketchip' }), h('span', { id: 'updated' }), h('button', { class: 'btn small', type: 'button', id: 'refresh', onclick: async () => { await refreshStatus(); await route(); toast('Dados atualizados.'); } }, 'Atualizar'))),
+      h('div', { class: 'shell' }, h('div', { id: 'notices' }), h('main', { id: 'main', tabindex: -1 }))));
+  app.replaceChildren(layout,
+    h('nav', { class: 'bottom', 'aria-label': 'Navegação principal' }, bottom('inicio', 'Início', 'inicio'), bottom('mercado', 'Mercado', 'moedas'), bottom('operacoes', 'Operações', 'simulador'), bottom('tributos', 'Tributos', 'tributos'),
+      h('button', { type: 'button', id: 'mais', 'data-nav': 'mais', 'aria-expanded': 'false', 'aria-controls': 'sheet', onclick: () => setSheet(document.getElementById('sheet').hidden) }, icon('mais'), 'Mais', h('span', { class: 'count unread-c', hidden: true }))),
+    h('div', { class: 'sheet-bg', id: 'sheetbg', hidden: true, onclick: () => setSheet(false, true) }),
+    h('div', { class: 'sheet', id: 'sheet', hidden: true, role: 'dialog', 'aria-label': 'Mais telas' }, h('h2', null, 'Mais'),
+      ...[['alertas', 'Alertas', 'alertas'], ['favoritos', 'Favoritos', 'favoritos'], ['config', 'Configurações', 'config']].map(([sub, rot, ic]) => h('a', { href: `#/mais/${sub}`, 'data-area': 'mais', 'data-sub': sub }, icon(ic), rot))));
+  if (!renderShell.keys) { renderShell.keys = true; document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !document.getElementById('sheet')?.hidden) setSheet(false, true); }); }
 }
 
 function renderNotices() {
   const st = state.status, box = document.getElementById('notices');
   if (!st || !box) return;
   const out = [];
+  const off = getOffline();
+  if (off) out.push(banner('warn', h('strong', null, 'Sem conexão com os dados: '), `mostrando a última cópia guardada neste aparelho${off.cachedAt ? `, gravada em ${fmtDT(off.cachedAt)}` : ''}. Os valores podem estar antigos; eles não são recentes só porque estão na tela.`));
   if (st.demo) out.push(banner('demo', 'Há dados de DEMONSTRAÇÃO no sistema (marcados como tal). Não são dados reais.'));
   const ageMin = st.generatedAt ? (Date.now() - new Date(st.generatedAt).getTime()) / 60000 : 0;
   if (ageMin > 90) out.push(banner('warn', h('strong', null, 'Dados desatualizados: '), `a última coleta automática foi ${ago(st.generatedAt)}. O agendamento do GitHub pode estar pausado ou com falha: abra a aba Actions do repositório e reative.`));
@@ -149,30 +181,67 @@ const chipEstado = (t) => { const e = ESTADO[t.estado] || (t.stale ? ESTADO.desa
 const hhmm = (d) => new Date(d).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
 const nomeTipo = (t) => (t === 'ptax' ? 'PTAX' : t === 'comercial' ? 'Comercial' : 'Turismo');
 
-function fxTile(c, onChange) {
+function fxTile(c, onChange, selecionada) {
   const avail = (c.types || []).filter((t) => t.available);
-  const tile = h('article', { class: 'tile' });
+  const tile = h('article', { class: `tile${selecionada ? ' sel' : ''}`, tabindex: 0, role: 'button', 'aria-pressed': String(!!selecionada), 'aria-label': `Ver gráfico de ${c.pair}` });
   const head = h('div', { class: 'head' }, h('div', null, h('div', { class: 'pair' }, c.pair), h('div', { class: 'nm' }, c.name)), favBtn('currency', c.code, c.favorite));
   if (!avail.length) return fill(tile, head, h('p', { class: 'muted small' }, 'Aguardando a primeira coleta de dados desta moeda…'));
   const cur = avail.find((t) => t.type === state.fxType[c.code]) || avail.find((t) => t.type === 'comercial') || avail[0];
-  const up = cur.changePct > 0;
-  return fill(tile, head,
-    h('div', { class: 'seg', role: 'group', 'aria-label': `Tipo de cotação de ${c.code}` }, avail.map((t) => h('button', { type: 'button', 'aria-pressed': String(t.type === cur.type), onclick: () => { state.fxType[c.code] = t.type; onChange(); } }, t.short))),
-    h('div', { class: 'fx-value' }, `R$ ${fmtNum(cur.value, c.decimals)}`),
-    h('div', { class: 'row' }, chipEstado(cur), cur.changePct == null ? h('span', { class: 'muted small' }, 'Sem fechamento anterior.')
-      : [h('span', { class: `delta ${up ? 'up' : 'down'}` }, `${up ? '▲' : cur.changePct < 0 ? '▼' : '•'} ${fmtPct(cur.changePct)}`), h('span', { class: 'muted small' }, `sobre ${fmtDay(cur.prevDate)}`)]),
+  const abrir = () => { state.mercadoSel = c.code; onChange(); };
+  tile.addEventListener('click', (e) => { if (!e.target.closest('.icon-btn')) abrir(); });
+  tile.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === tile) { e.preventDefault(); abrir(); } });
+  return fill(tile, head, h('div', { class: 'fx-value' }, `R$ ${fmtNum(cur.value, c.decimals)}`),
+    h('div', { class: 'row' }, chipEstado(cur), variacao(cur)),
     sparkline(cur.spark),
-    cur.stale || cur.estado === 'invalido' ? banner(cur.estado === 'invalido' ? 'bad' : 'warn', cur.staleNote || 'Cotação desatualizada.') : null,
-    h('div', { class: 'src' }, h('strong', null, cur.type === 'ptax' ? term('PTAX', cur.label) : cur.type === 'comercial' ? term('Cotação comercial', cur.label) : term('Cotação turismo', cur.label)),
-      h('span', null, `Fonte: ${cur.source}`), h('span', null, `Cotação de ${fmtDT(cur.quoteTs)} (Brasília) · ${ago(cur.quoteTs)}`),
-      cur.live ? h('span', null, `Conferida pelo navegador às ${hhmm(data_consulta(cur))}`) : null,
-      cur.boletim ? h('span', null, `Boletim: ${cur.boletim}`) : null),
-    h('details', { class: 'explain' }, h('summary', null, 'O que é este tipo de cotação?'), h('p', { class: 'small' }, cur.desc || '')),
-    h('div', { class: 'row' }, h('button', { class: 'btn small', type: 'button', onclick: () => openHistory(c, cur.type) }, 'Histórico e gráfico'), h('button', { class: 'btn small', type: 'button', onclick: () => abrirAlertaTaxa(c, cur) }, 'Avisar nesta taxa')));
+    h('div', { class: 'src' }, h('span', null, `${cur.short} · ${cur.source.split(' (')[0]}`), h('span', null, `${fmtDT(cur.quoteTs)} (Brasília) · ${ago(cur.quoteTs)}`)));
 }
-const data_consulta = () => state.consultaEm || new Date();
 
-function fxTable(act) {
+/** Variação com seta e sinal: alta e queda descrevem o movimento do preço, sem dizer se é ganho ou perda. */
+function variacao(t) {
+  if (t.changePct == null) return h('span', { class: 'muted small' }, 'Sem fechamento anterior.');
+  const p = t.changePct, cls = Math.abs(p) < 0.005 ? 'flat' : p > 0 ? 'up' : 'down', seta = cls === 'flat' ? '•' : p > 0 ? '▲' : '▼';
+  return [h('span', { class: `delta ${cls}` }, `${seta} ${fmtPct(p)}`), h('span', { class: 'muted small' }, `sobre ${fmtDay(t.prevDate)}`)];
+}
+
+const FAIXAS = [['7d', 7], ['30d', 30], ['90d', 90], ['365d', 365]];
+state.histCache = state.histCache || new Map();
+/** Gráfico principal: só oferece períodos que o histórico disponível sustenta; nunca inventa nem interpola pontos. */
+async function pintarPrincipal(box, c, redesenhar) {
+  const avail = (c.types || []).filter((t) => t.available);
+  if (!avail.length) { fill(box, h('div', { class: 'empty' }, 'Sem dados desta moeda ainda.')); return; }
+  const cur = avail.find((t) => t.type === state.fxType[c.code]) || avail.find((t) => t.type === 'comercial') || avail[0];
+  const corpo = h('div'), faixasBox = h('div', { class: 'seg', role: 'group', 'aria-label': 'Período do gráfico' });
+  const chave = `${c.code}|${cur.type}`;
+  fill(box, h('div', { class: 'card principal', id: 'principal' },
+    h('div', { class: 'topo' }, h('div', null, h('div', { class: 'label-kicker' }, `${c.pair} · ${cur.label}`), h('div', { class: 'valor-grande' }, `R$ ${fmtNum(cur.value, c.decimals)}`)), chipEstado(cur), h('div', null, variacao(cur)),
+      h('div', { class: 'grow' }), h('button', { class: 'btn small', type: 'button', onclick: () => abrirAlertaTaxa(c, cur) }, 'Avisar nesta taxa')),
+    h('div', { class: 'row' }, h('div', { class: 'seg', role: 'group', 'aria-label': `Tipo de cotação de ${c.code}` }, avail.map((t) => h('button', { type: 'button', 'aria-pressed': String(t.type === cur.type), onclick: () => { state.fxType[c.code] = t.type; redesenhar(); } }, t.short))), faixasBox),
+    h('p', { class: 'small muted' }, `Fonte: ${cur.source} · cotação de ${fmtDT(cur.quoteTs)} (Brasília) · ${ago(cur.quoteTs)}${cur.boletim ? ` · ${cur.boletim}` : ''}`),
+    cur.stale || cur.estado === 'invalido' ? banner(cur.estado === 'invalido' ? 'bad' : 'warn', cur.staleNote || 'Cotação desatualizada.') : null,
+    corpo,
+    h('details', { class: 'explain' }, h('summary', null, 'O que é este tipo de cotação?'), h('p', { class: 'small' }, cur.desc || ''))));
+  fill(corpo, loading('Carregando o histórico…'));
+  let longo = null;
+  try { longo = await api(`/currencies/${c.code}/history?type=${cur.type}&range=365d`); state.histCache.set(chave, longo); } catch (e) { longo = state.histCache.get(chave) || null; if (longo) fill(corpo, banner('warn', `Não foi possível atualizar o histórico agora (${e.message}). Mostrando o último histórico válido carregado.`)); }
+  if (!longo || !longo.points || longo.points.length < 2) { fill(corpo, h('div', { class: 'empty' }, 'Ainda não há pontos suficientes para o gráfico. O app acumula o histórico a cada coleta.')); return; }
+  const pts = longo.points, fim = Date.parse(`${pts[pts.length - 1].t.slice(0, 10)}T12:00:00Z`), vao = (fim - Date.parse(`${pts[0].t.slice(0, 10)}T12:00:00Z`)) / 86400000;
+  const faixas = FAIXAS.filter(([, dias]) => vao >= dias * 0.6).map(([k, dias]) => [k, dias]);
+  let intra = null;
+  try { const d1 = await api(`/currencies/${c.code}/history?type=${cur.type}&range=1d`); if ((d1.points || []).length >= 2) intra = d1.points; } catch { /* sem intradiário */ }
+  const opcoes = [...(intra ? [['1d', '24 h']] : []), ...faixas.map(([k]) => [k, { '7d': '7 dias', '30d': '30 dias', '90d': '90 dias', '365d': '1 ano' }[k]])];
+  if (!opcoes.length) opcoes.push(['tudo', `Todo o histórico (${Math.max(1, Math.round(vao))} dias)`]);
+  if (!opcoes.some(([k]) => k === state.faixa)) state.faixa = (opcoes.find(([k]) => k === '30d') || opcoes[opcoes.length - 1])[0];
+  const desenhar = () => {
+    const k = state.faixa;
+    const dados = k === '1d' ? intra : k === 'tudo' ? pts : pts.filter((p) => Date.parse(`${p.t.slice(0, 10)}T12:00:00Z`) >= fim - FAIXAS.find(([x]) => x === k)[1] * 86400000);
+    const vs = dados.map((p) => p.v), mn = Math.min(...vs), mx = Math.max(...vs);
+    fill(corpo, lineChart(dados, { decimals: c.decimals, intraday: k === '1d' }), h('p', { class: 'small' }, `Mínimo R$ ${fmtNum(mn, c.decimals)} · Máximo R$ ${fmtNum(mx, c.decimals)} · Variação no período ${fmtPct(((dados[dados.length - 1].v - dados[0].v) / dados[0].v) * 100)} · ${dados.length} pontos coletados`));
+    faixasBox.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === k)));
+  };
+  fill(faixasBox, opcoes.map(([k, l]) => h('button', { type: 'button', 'data-k': k, 'aria-pressed': String(state.faixa === k), onclick: () => { state.faixa = k; desenhar(); } }, l)));
+  desenhar();
+}
+function fxTable(act, ver) {
   const cols = [['ptax', 'PTAX', 'Banco Central do Brasil · referência oficial'], ['comercial', 'Comercial', 'Mercado entre empresas e bancos · AwesomeAPI'], ['turismo', 'Turismo', 'Venda ao viajante, com spread · AwesomeAPI']];
   const cell = (c, k) => {
     const t = (c.types || []).find((x) => x.type === k && x.available);
@@ -185,7 +254,7 @@ function fxTable(act) {
     h('tbody', null, act.map((c) => {
       const first = (c.types || []).find((t) => t.available);
       return h('tr', null, h('td', { class: 'pairc' }, h('strong', null, c.pair), h('span', { class: 'muted small' }, c.name)), ...cols.map(([k]) => cell(c, k)),
-        h('td', null, first ? h('button', { class: 'btn small', type: 'button', onclick: () => openHistory(c, first.type) }, 'Histórico') : null));
+        h('td', null, first ? h('button', { class: 'btn small', type: 'button', onclick: () => ver(c) }, 'Ver gráfico') : null));
     }))));
 }
 
@@ -292,7 +361,7 @@ async function openParallelHistory(c) {
 
 async function viewMoedas(main) {
   const [data, par] = await Promise.all([api('/currencies'), api('/parallel').catch(() => null)]);
-  const tiles = h('div', { class: 'tiles' }), cmpBox = h('div'), statusBox = h('div', { class: 'stack', role: 'status' }), locaisBox = h('div', { class: 'stack' });
+  const tiles = h('div', { class: 'tiles' }), principalBox = h('div'), cmpBox = h('div'), statusBox = h('div', { class: 'stack', role: 'status' }), locaisBox = h('div', { class: 'stack' });
   const consulta = { ultima: null, erro: null, n: 0 };
   refreshFreshness(data);
   const pintarLocais = () => fill(locaisBox, state.disparosLocais.map((d) => banner('warn', h('strong', null, 'Aviso local de taxa (app aberto): '), textoDisparo(d))));
@@ -313,7 +382,15 @@ async function viewMoedas(main) {
       consulta.erro ? banner('warn', `Não foi possível consultar o agregador agora (${consulta.erro}). Mostrando a última coleta; o app tenta de novo em 30 s.`) : null,
       tipos.some((t) => t.estado === 'invalido') ? banner('bad', 'Alguma cotação veio com horário inválido ou futuro e foi marcada como inválida.') : null);
   };
-  const draw = () => { const act = data.currencies.filter((c) => c.active); tiles.replaceChildren(...act.map((c) => fxTile(c, draw))); cmpBox.replaceChildren(fxTable(act)); avaliarLocais(data); pintarLocais(); pintarStatus(); };
+  const ver = (c) => { state.mercadoSel = c.code; draw(); document.getElementById('principal')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const draw = () => {
+    const act = data.currencies.filter((c) => c.active).sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite));
+    const sel = act.find((c) => c.code === state.mercadoSel) || act[0];
+    if (sel) state.mercadoSel = sel.code;
+    tiles.replaceChildren(...act.map((c) => fxTile(c, draw, sel && c.code === sel.code))); cmpBox.replaceChildren(fxTable(act, ver));
+    if (sel) pintarPrincipal(principalBox, sel, draw);
+    avaliarLocais(data); pintarLocais(); pintarStatus();
+  };
   draw();
   clearInterval(state.live);
   if (state.static) {
@@ -332,7 +409,7 @@ async function viewMoedas(main) {
     h('h1', null, 'Moedas'),
     h('p', { class: 'lead' }, 'Cotações frente ao real. Os indicadores mostram um tipo de cotação por vez e a tabela compara os três lado a lado; ', term('PTAX'), ', ', term('Cotação comercial', 'comercial'), ' e ', term('Cotação turismo', 'turismo'), ' são valores diferentes e nunca são misturados. Os dados não são em tempo real: a coleta acontece a cada poucos minutos.'),
     statusBox, locaisBox,
-    h('h2', null, 'Principais indicadores'), tiles,
+    h('h2', null, 'Moedas'), tiles, principalBox,
     h('p', { class: 'muted small' }, '▲ alta e ▼ queda mostram só o movimento do câmbio, sem dizer se é bom ou ruim: para quem paga no exterior a alta aumenta o custo; para quem exporta, a alta aumenta o valor recebido em reais.'),
     h('h2', null, 'Comparativo por tipo de cotação'), cmpBox,
     parallelSection(par),
@@ -779,7 +856,24 @@ function viewTributos(main) {
 }
 
 // =============== Roteamento ===============
-const viewSimulador = (main) => montarSimulador(main, { banner, chip, loading, errBox });
+const navegar = (destino, extra) => {
+  if (destino === 'conferir') { state.simPainel = 'conferir'; location.hash = '#/operacoes/simulador'; if (!state.rotaAtual || state.rotaAtual === 'operacoes/simulador') route(); return; }
+  if (destino === 'modelo') { state.modeloAplicar = extra; location.hash = '#/operacoes/simulador'; if (state.rotaAtual === 'operacoes/simulador') route(); return; }
+  const alvo = '#/' + destino; if (location.hash === alvo) route(); else location.hash = alvo;
+};
+const regrasTaxa = { ler: lerRegrasTaxa, gravar: gravarRegrasTaxa };
+const ctxBase = () => ({ banner, chip, loading, errBox, state, navegar, regras: regrasTaxa });
+const viewSimulador = (main) => montarSimulador(main, ctxBase());
+const moedasAtivas = async () => (await api('/currencies')).currencies.filter((c) => c.active);
+const viewOperacoes = async (main) => { const m = (await moedasAtivas()).map((c) => c.code); const nova = state.abrirNova; state.abrirNova = false; return montarOperacoes(main, { ...ctxBase(), moedas: m, abrirNova: nova }); };
+const viewModelos = (main) => montarModelos(main, ctxBase());
+const viewExposicao = async (main) => {
+  const cur = await api('/currencies'); refreshFreshness(cur);
+  const taxas = {};
+  for (const c of cur.currencies.filter((x) => x.active)) { const t = (c.types || []).find((x) => x.type === 'ptax' && x.available) || (c.types || []).find((x) => x.type === 'comercial' && x.available); if (t) taxas[c.code] = { valor: t.value, fonte: t.short + (t.type === 'ptax' ? ' (BCB)' : ' (mercado)'), data: t.quoteTs.slice(0, 10) }; }
+  return montarExposicao(main, { ...ctxBase(), taxas });
+};
+const viewInicio = (main) => montarInicio(main, { ...ctxBase(), api, toggleFav, refreshFreshness, disparosLocais: () => state.disparosLocais, navegar });
 /** Saúde das fontes de dados e calendário de dias sem publicação (separado do cadastro de alíquotas e das operações). */
 function saudeFontes() {
   const jobs = state.status?.jobs || [];
@@ -799,31 +893,44 @@ function saudeFontes() {
   ];
 }
 const viewConfigComSaude = async (main) => { await viewConfig(main); main.append(...saudeFontes()); };
-const VIEWS = { moedas: viewMoedas, noticias: viewNoticias, legislacao: viewLegislacao, agenda: viewAgenda, simulador: viewSimulador, tributos: viewTributos, alertas: viewAlertas, favoritos: viewFavoritos, config: viewConfigComSaude };
+const VIEWS = {
+  inicio: viewInicio, 'mercado/cotacoes': viewMoedas, 'mercado/noticias': viewNoticias, 'operacoes/simulador': viewSimulador, 'operacoes/lista': viewOperacoes, 'operacoes/exposicao': viewExposicao, 'operacoes/modelos': viewModelos,
+  'tributos/paises': viewTributos, 'tributos/legislacao': viewLegislacao, 'tributos/agenda': viewAgenda, 'mais/alertas': viewAlertas, 'mais/favoritos': viewFavoritos, 'mais/config': viewConfigComSaude,
+};
 
+state.scroll = state.scroll || {};
 async function route() {
-  const id = (location.hash.replace(/^#\//, '') || 'moedas').split('?')[0];
-  const view = VIEWS[id] || viewMoedas;
-  for (const [rid] of ROUTES) for (const p of ['tab-', 'btab-', 'sheet-']) { const a = document.getElementById(p + rid); if (a) { if (rid === id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); } }
-  const mais = document.getElementById('mais');
-  if (mais) { if (MAIN3.includes(id)) mais.removeAttribute('aria-current'); else mais.setAttribute('aria-current', 'page'); }
-  const pt = document.getElementById('pagetitle');
-  if (pt) pt.textContent = (ROUTES.find(([rid]) => rid === id) || ROUTES[0])[1];
+  const r = resolverRota(location.hash);
+  if (r.nova) state.abrirNova = true;
+  if (state.rotaAtual) state.scroll[state.rotaAtual] = window.scrollY; // lembra a posição de rolagem da tela que está saindo
+  state.rotaAtual = r.chave;
+  for (const a of document.querySelectorAll('nav a[data-area], .sheet a[data-area]')) { const atual = a.dataset.area === r.area && (!a.dataset.sub || a.dataset.sub === r.sub); if (atual) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  const mais = document.getElementById('mais'); if (mais) { if (r.area === 'mais') mais.setAttribute('aria-current', 'page'); else mais.removeAttribute('aria-current'); }
+  const lay = document.querySelector('.layout'); if (lay) lay.dataset.area = r.cor;
+  const bar = document.body; bar.dataset.area = r.cor;
+  const rot = r.area === 'inicio' ? 'Início' : `${AREAS[r.area].rotulo} · ${subRotulo(r.area, r.sub)}`;
+  const pt = document.getElementById('pagetitle'); if (pt) pt.textContent = rot;
+  document.title = `${rot} · RP Intercontinental`;
   setSheet(false);
   const main = document.getElementById('main');
-  fill(main, loading());
-  try { await view(main); } catch (e) { if (e.message !== 'Sessão expirada') fill(main, errBox(e)); }
+  const subs = AREAS[r.area].subs;
+  const corpo = h('div', { class: 'corpo' }, loading());
+  main.classList.remove('entra');
+  fill(main, subs.length ? h('nav', { class: 'subtabs', 'aria-label': `Seções de ${AREAS[r.area].rotulo}` }, subs.map(([k, l]) => h('a', { href: `#/${r.area}/${k}`, 'aria-current': k === r.sub ? 'page' : null }, l))) : null, corpo);
+  try { await VIEWS[r.chave](corpo); } catch (e) { if (e.message !== 'Sessão expirada') fill(corpo, errBox(e)); }
+  main.classList.add('entra');
+  window.scrollTo(0, state.scroll[r.chave] || 0);
   main.focus({ preventScroll: true });
   clearInterval(state.timer);
-  if (id !== 'moedas') clearInterval(state.live);
-  if (id === 'moedas' && !state.static) state.timer = setInterval(() => { if (!document.hidden && !document.querySelector('dialog[open]')) view(main).catch(() => {}); }, 60000);
+  if (r.chave !== 'mercado/cotacoes') clearInterval(state.live);
+  if (r.chave === 'mercado/cotacoes' && !state.static) state.timer = setInterval(() => { if (!document.hidden && !document.querySelector('dialog[open]')) VIEWS[r.chave](corpo).catch(() => {}); }, 60000);
 }
 
 function showLogin(msg) {
   app.replaceChildren(h('form', { class: 'card login stack', onsubmit: async (e) => {
     e.preventDefault();
     try { await api('/login', { method: 'POST', body: { password: e.target.password.value } }); start(); } catch (err) { document.getElementById('lerr').textContent = err.message; }
-  } }, h('h1', null, 'RP CÂMBIOS'), h('p', { class: 'muted' }, msg || 'Informe a senha de acesso.'),
+  } }, h('h1', null, 'RP Intercontinental'), h('p', { class: 'muted' }, msg || 'Informe a senha de acesso.'),
   h('label', { class: 'field' }, 'Senha', h('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true, autofocus: true })),
   h('div', { id: 'lerr', class: 'small', role: 'alert' }), h('button', { class: 'btn primary', type: 'submit' }, 'Entrar')));
 }

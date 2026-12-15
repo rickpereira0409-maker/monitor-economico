@@ -216,7 +216,7 @@ export function createApp(db, jobs) {
     if (!['email', 'telegram', 'ntfy'].includes(ch)) throw new HttpError(400, 'Canal inválido');
     if (!channelAvailability()[ch]) throw new HttpError(400, { email: 'SMTP não configurado no servidor (SMTP_HOST, SMTP_FROM...).', telegram: 'TELEGRAM_BOT_TOKEN não configurado no servidor.', ntfy: 'NTFY_TOPIC não configurado no servidor.' }[ch]);
     try {
-      await realSender.send(ch, formatMessage([{ title: 'Teste do Monitor Econômico e Tributário', body: 'Se você recebeu esta mensagem, o canal está funcionando.', link: '' }]), getPrefs(db));
+      await realSender.send(ch, formatMessage([{ title: 'Teste do RP Intercontinental', body: 'Se você recebeu esta mensagem, o canal está funcionando.', link: '' }]), getPrefs(db));
       return { ok: true };
     } catch (e) { throw new HttpError(502, `Falha no envio: ${e.message}`); }
   });

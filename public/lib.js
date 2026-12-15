@@ -80,13 +80,17 @@ let impl = serverApi;
 export const api = (path, opts) => impl(path, opts);
 
 /** Detecta o modo estático (GitHub Pages: existe mode.json) e troca a API para leitura de arquivos JSON. */
+/** Quando a resposta veio da cópia guardada pelo service worker (sem rede), guarda quando ela foi gravada. */
+let offline = null;
+export const getOffline = () => offline;
+
 export async function initMode() {
   try {
     const r = await fetch('mode.json', { cache: 'no-store' });
     if (!r.ok || !(await r.json()).static) return false;
     const { createStaticApi } = await import('./static-api.js');
     const storage = { getItem: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, setItem: (k, v) => { try { localStorage.setItem(k, v); } catch { /* sem armazenamento */ } } };
-    const fetchJson = async (u) => { const x = await fetch(u, { cache: 'no-cache' }); if (!x.ok) throw new Error(`Dados indisponíveis (${x.status})`); return x.json(); };
+    const fetchJson = async (u) => { const x = await fetch(u, { cache: 'no-cache' }); if (!x.ok) throw new Error(`Dados indisponíveis (${x.status})`); offline = x.headers.get('x-rp-offline') === '1' ? { cachedAt: x.headers.get('x-rp-cached-at') || null } : null; return x.json(); };
     impl = createStaticApi({ fetchJson, storage });
     return true;
   } catch { return false; }

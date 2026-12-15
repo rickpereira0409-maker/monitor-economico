@@ -87,7 +87,7 @@ export function exportarJSON(registros, agora = new Date()) {
 export function importarJSON(texto) {
   let o;
   try { o = JSON.parse(texto); } catch { return { ok: false, erro: 'O arquivo não é um JSON válido.', registros: [], descartados: [] }; }
-  if (!o || o.formato !== FORMATO) return { ok: false, erro: 'Este arquivo não é um backup do RP CÂMBIOS.', registros: [], descartados: [] };
+  if (!o || o.formato !== FORMATO) return { ok: false, erro: 'Este arquivo não é um backup do RP Intercontinental.', registros: [], descartados: [] };
   if (o.versao !== VERSAO) return { ok: false, erro: `Versão ${o.versao} do backup não é suportada (esperado ${VERSAO}).`, registros: [], descartados: [] };
   if (!Array.isArray(o.registros)) return { ok: false, erro: 'O backup não tem a lista de registros.', registros: [], descartados: [] };
   const registros = [], descartados = [];

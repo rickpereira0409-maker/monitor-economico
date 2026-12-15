@@ -1,0 +1,9 @@
+const lum=(h)=>{const c=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4));return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+const cr=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+const pares={
+ claro:[['texto/fundo','#182432','#f4f6f8'],['texto/superfície','#182432','#ffffff'],['secundário/superfície','#536375','#ffffff'],['secundário/fundo','#536375','#f4f6f8'],['link e botão (branco/azul)','#ffffff','#245bc1'],['link/superfície','#245bc1','#ffffff'],['hover botão','#ffffff','#1d4a9e'],['sucesso','#166534','#ecfdf3'],['atenção','#92400e','#fffbeb'],['erro','#b42318','#fef3f2'],['informação','#1d4ed8','#eff6ff'],['alta (laranja) /superfície','#b45309','#ffffff'],['queda (petróleo)/superfície','#0f6b78','#ffffff'],['violeta/superfície','#6b4c9a','#ffffff'],['ocre/superfície','#9a5b13','#ffffff'],['petróleo/superfície','#0f6b78','#ffffff'],['menu: texto/marinho','#e6edf5','#102a43'],['menu: secundário/marinho','#9fb2c6','#102a43']],
+ escuro:[['texto/fundo','#e8eef5','#0d1520'],['texto/superfície','#e8eef5','#152131'],['secundário/superfície','#a9b8c9','#152131'],['destaque/superfície','#8bb5ff','#152131'],['botão (fundo escuro/azul claro)','#0d1520','#8bb5ff'],['sucesso','#6ee7a3','#0f2a1e'],['atenção','#fbbf72','#2d2110'],['erro','#fda29b','#331512'],['informação','#a5c8ff','#14264a'],['alta','#f0a04b','#152131'],['queda','#5cc8d6','#152131'],['violeta','#b9a0e8','#152131'],['ocre','#e0a35c','#152131'],['petróleo','#5cc8d6','#152131'],['menu: texto','#e8eef5','#0a111b'],['menu: secundário','#8da0b5','#0a111b']],
+};
+let ruim=0;
+for(const [tema,l] of Object.entries(pares)) for(const [n,a,b] of l){const v=cr(a,b);const ok=v>=4.5;if(!ok)ruim++;console.log(tema.padEnd(7),n.padEnd(34),v.toFixed(2),ok?'AA':'ABAIXO DE 4,5');}
+console.log('abaixo de AA:',ruim);

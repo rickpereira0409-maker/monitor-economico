@@ -242,7 +242,9 @@ export function buildDigest(db, now, period) {
   const news = db.prepare(`SELECT title, source, url, direction FROM news WHERE duplicate_of IS NULL AND is_demo = 0 AND first_seen_at >= ? AND level IN ('alta','media') ORDER BY relevance DESC, published_at DESC LIMIT 6`).all(since);
   lines.push('', 'NOTÍCIAS DE MAIOR RELEVÂNCIA (interpretação automática; confirme na fonte)');
   if (!news.length) lines.push('• Nenhuma no período.');
-  for (const n of news) lines.push(`• ${n.title} — ${n.source}\n  ${n.url}`);
+  // Título e fonte legíveis; o endereço só aparece como domínio (nunca o link longo de redirecionamento do Google Notícias).
+  const dominio = (u) => { try { const h = new URL(u).hostname.replace(/^www\./, ''); return /(^|\.)google\.com$/.test(h) ? '' : h; } catch { return ''; } };
+  for (const n of news) lines.push(`• ${n.title} — ${n.source}${dominio(n.url) ? ` (${dominio(n.url)})` : ''}`);
   const legis = db.prepare(`SELECT title, body FROM alerts WHERE kind = 'legislacao' AND created_at >= ? ORDER BY created_at DESC LIMIT 8`).all(since);
   lines.push('', 'REFORMA TRIBUTÁRIA E LEGISLAÇÃO');
   if (!legis.length) lines.push('• Sem mudança de situação nas proposições acompanhadas.');
